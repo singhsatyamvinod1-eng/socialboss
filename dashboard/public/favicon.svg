@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Socialboss">
+  <style>
+    .eye,.cross,.mouth { transform-box:fill-box;transform-origin:center; }
+    .eye { animation:blink 6.8s ease-in-out infinite; }
+    .cross { animation:wink 6.8s ease-in-out infinite; }
+    .mouth { animation:smirk 6.8s ease-in-out infinite; }
+    @keyframes blink { 0%,37%,43%,72%,78%,100% { transform:scaleY(1); } 40%,75% { transform:scaleY(.12); } }
+    @keyframes wink { 0%,37%,44%,100% { transform:rotate(0deg) scaleY(1); } 40% { transform:rotate(-10deg) scaleY(.75); } 73%,78% { transform:rotate(8deg) scaleY(1); } }
+    @keyframes smirk { 0%,35%,46%,100% { transform:scaleX(1) rotate(0deg); } 39%,42% { transform:scaleX(1.18) rotate(-5deg); } }
+    @media (prefers-reduced-motion:reduce) { .eye,.cross,.mouth { animation:none; } }
+  </style>
+  <rect width="64" height="64" rx="12" fill="#ffab37"/>
+  <path class="cross" d="m18 23 5 5 5-5 5 5-5 5 5 5-5 5-5-5-5 5-5-5 5-5-5-5Z" fill="#121213"/>
+  <path class="eye" d="M39 26h13v13H39z" fill="#121213"/>
+  <path class="mouth" d="M27 46h13v4H27z" fill="#121213"/>
+</svg>

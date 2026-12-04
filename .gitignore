@@ -20,3 +20,11 @@ feed-replies/
 deployment/vercel/public/
 **/.vercel/
 .socialboss-hosting.json
+.socialboss-phone.json
+exports/
+*.log
+**/.session-*.tmp
+**/auth.json
+**/storage-state*.json
+.env.*
+!.env.example

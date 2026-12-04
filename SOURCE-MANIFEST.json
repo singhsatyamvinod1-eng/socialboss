@@ -1,0 +1,621 @@
+{
+  "generatedAt": "2026-12-04T11:01:31.495Z",
+  "files": [
+    {
+      "path": ".gitignore",
+      "bytes": 458,
+      "sha256": "add752c12e44acad588529c50cc357c5abc6f5cab32becae8345d76a83ca0a8c"
+    },
+    {
+      "path": "GITHUB-SETUP.md",
+      "bytes": 6303,
+      "sha256": "44b6760bac2bad69e1d955566817c2e0d2258f4aa981c10be61e17e4615198e1"
+    },
+    {
+      "path": "Start-Facebook.bat",
+      "bytes": 250,
+      "sha256": "9dadfaaf561fb453edda4f36aee78eb6d44b7eda592716aca6b7fa5be345d3c5"
+    },
+    {
+      "path": "Start-Instagram.bat",
+      "bytes": 245,
+      "sha256": "4015b14a34b51440d8cdd240a99e9402fe6ec57d33d87fc24089ddfcd21dab81"
+    },
+    {
+      "path": "Start-LinkedIn.bat",
+      "bytes": 2136,
+      "sha256": "cdcd0511eedbcbab5910f9db7689b0648b3d6e3b55cdee67c8d37ee9091ff939"
+    },
+    {
+      "path": "Start-LinkedIn.ps1",
+      "bytes": 1329,
+      "sha256": "27a61e35d2e432845e0355c2c435485861bf31d40e9ea01cbed8353328dc954d"
+    },
+    {
+      "path": "Start-Socialboss.bat",
+      "bytes": 647,
+      "sha256": "3f006d081f1ab6c8939c0b3f99799eb6e4668c19d0dbddbb55d566b280ee1b32"
+    },
+    {
+      "path": "Start-X.bat",
+      "bytes": 243,
+      "sha256": "8769f4487951f675245bee44189a6508bb8880184023275b0d5b912862f7e05e"
+    },
+    {
+      "path": "dashboard/launcher.js",
+      "bytes": 2186,
+      "sha256": "9d48701395ccf8e6083fd70498f041de87f0a3f815e3e124324957b7f824c1d9"
+    },
+    {
+      "path": "dashboard/lib/analytics.js",
+      "bytes": 8472,
+      "sha256": "d2ec4fde4955d9dae196b2762236ea4d4e55f52c9baa2faf2d16d5a405a6b666"
+    },
+    {
+      "path": "dashboard/lib/automation.js",
+      "bytes": 16530,
+      "sha256": "c06b9c92eeb5a1d992f32f4d33b0598732019341e1c0ad01f342c776f57a8762"
+    },
+    {
+      "path": "dashboard/lib/comment-history.js",
+      "bytes": 15688,
+      "sha256": "6f761b9d16fc98c2b7b7924eb7675ff67fab7d8d1cd72a274de2508a3789af72"
+    },
+    {
+      "path": "dashboard/lib/dashboard-access.js",
+      "bytes": 5306,
+      "sha256": "8060650edb9087715e488c262038faeb06ec76b94a0fd2528eb72f432ba5a805"
+    },
+    {
+      "path": "dashboard/lib/engagement.js",
+      "bytes": 4222,
+      "sha256": "a8bca0c31cf01369be78720fa873f6c1a39aed5b60de07465052a69dc6c9a142"
+    },
+    {
+      "path": "dashboard/lib/feed-replies.js",
+      "bytes": 25799,
+      "sha256": "b321eb3f56ddbc2a83634f9a57d66f516800aae9ebe4858500d1a4322634dd68"
+    },
+    {
+      "path": "dashboard/lib/hashtags.js",
+      "bytes": 1140,
+      "sha256": "c8b31a4fd11b742998f79f5eec901467926d26a113008207c65e22956aa19198"
+    },
+    {
+      "path": "dashboard/lib/live-analytics.js",
+      "bytes": 17152,
+      "sha256": "1d6706886acf1d4f55aac236006286e3533523256ddef09be3369e63e6ebacbb"
+    },
+    {
+      "path": "dashboard/lib/ollama.js",
+      "bytes": 8072,
+      "sha256": "6363da68b569a76e79f0189c3fcf1940be49ab615ede750e75827ef516dcd6bb"
+    },
+    {
+      "path": "dashboard/lib/outlook.js",
+      "bytes": 10120,
+      "sha256": "516d7819838c25d6444e88db556be4bcafbd6a70fd79b61b612531c2a2053c58"
+    },
+    {
+      "path": "dashboard/lib/phone-access.js",
+      "bytes": 759,
+      "sha256": "92e954f61efb5de7906433afa3e762ce816683e34c42d9f01f2c7e2028b53e6b"
+    },
+    {
+      "path": "dashboard/lib/platforms.js",
+      "bytes": 2422,
+      "sha256": "63c0f93b824c67ea456e5955366a7435205d1e8a8ba121711958f104deb0d299"
+    },
+    {
+      "path": "dashboard/lib/protected-storage.js",
+      "bytes": 1546,
+      "sha256": "553d0ed5ddce978442ca886be74bf7bbe7ad174b1c2ed7d8d86c9ef696b70768"
+    },
+    {
+      "path": "dashboard/lib/social-analytics.js",
+      "bytes": 9531,
+      "sha256": "b772224f2639841f03b9a11a26fde5da280c8357bf714987cfc84f72b36a947b"
+    },
+    {
+      "path": "dashboard/lib/store.js",
+      "bytes": 15046,
+      "sha256": "c5b55b99062c9e4283c6c5e4d79c9844e7e86b2c836b922637b81a829e4e1cea"
+    },
+    {
+      "path": "dashboard/lib/web-hosting.js",
+      "bytes": 796,
+      "sha256": "ab65d7eb0f786cd569d46cbb01c8eee305c2053857fd723c47f2c4e4a53e7000"
+    },
+    {
+      "path": "dashboard/lib/x-cookies.js",
+      "bytes": 2361,
+      "sha256": "dac6b5a5aab3cd68abb7f11b39d18a8c06b7350121f3ed851ac8553f9e2ee697"
+    },
+    {
+      "path": "dashboard/package.json",
+      "bytes": 237,
+      "sha256": "7338d593895d34c591499d9481fcdf6c1668f34453fc9dce4f724ded8bd86ed0"
+    },
+    {
+      "path": "dashboard/public/app.js",
+      "bytes": 115879,
+      "sha256": "5e6aa77ad2b7673737f1b670a9b57fbcfe25ba1144b72e23d7f030794d6b3dba"
+    },
+    {
+      "path": "dashboard/public/favicon.svg",
+      "bytes": 1148,
+      "sha256": "95886056e843969c72868b015a3c4232de8095aef966e6bab88f956a04237a55"
+    },
+    {
+      "path": "dashboard/public/index.html",
+      "bytes": 34443,
+      "sha256": "3eac7257662f92b5ba2c232f9eeaf268a13bdf1a6ff2b8bfb30568383ab9cb69"
+    },
+    {
+      "path": "dashboard/public/sculpture-3d.png",
+      "bytes": 1418127,
+      "sha256": "88b96f6e5f4e15c305c1eae659673123e370e8e9d28100504dd5c164e1a89d9b"
+    },
+    {
+      "path": "dashboard/public/social-studio-3d.png",
+      "bytes": 1553924,
+      "sha256": "49c3b443d6b760b19c74b74784d8b2d87bea95514f55b6a397889074c410c6ad"
+    },
+    {
+      "path": "dashboard/public/socialboss-art-prompts.json",
+      "bytes": 2465,
+      "sha256": "404760f1635bca187988a26272111e86a43ccc5793128f34166182907baf2945"
+    },
+    {
+      "path": "dashboard/public/socialboss-brand-cutout.png",
+      "bytes": 1418127,
+      "sha256": "88b96f6e5f4e15c305c1eae659673123e370e8e9d28100504dd5c164e1a89d9b"
+    },
+    {
+      "path": "dashboard/public/socialboss-brand.png",
+      "bytes": 1961535,
+      "sha256": "7e4378ef2bf18a16f8377ff901eb0699449e46e8b2f3bce98e64dc8c54aaf74d"
+    },
+    {
+      "path": "dashboard/public/styles.css",
+      "bytes": 79288,
+      "sha256": "dca5c6c0a1a24b262aeed9857e6bce6c3f491a71690b127057355512be873169"
+    },
+    {
+      "path": "dashboard/reset-local-data.js",
+      "bytes": 2873,
+      "sha256": "4c783b7dbe6eb75f24a187278f3fa6c91bc8bcd4262d069e796b6764baa06f99"
+    },
+    {
+      "path": "dashboard/server.js",
+      "bytes": 34506,
+      "sha256": "15078560f7680174080c985e140296050376831397c752c6a687b8147bce3c5a"
+    },
+    {
+      "path": "dashboard/tests/analytics.test.js",
+      "bytes": 9322,
+      "sha256": "d87b538ea0c2aec541a850332e4d78bd5d54b606bf5f0b615a7e0a0c1c8b9050"
+    },
+    {
+      "path": "dashboard/tests/comment-history.test.js",
+      "bytes": 9838,
+      "sha256": "556e49aa8f1d9f9a9ccd17cac07c221a538f57bb0cfce7751d45c6e18463d8cb"
+    },
+    {
+      "path": "dashboard/tests/dashboard.test.js",
+      "bytes": 38364,
+      "sha256": "13290b428efc3c32d7b9def9d7f497648f181c24172ca4becbbc7c43e71fd5c4"
+    },
+    {
+      "path": "dashboard/tests/engagement.test.js",
+      "bytes": 3301,
+      "sha256": "3e67b7bc7fea6406b67aa4082b878f46b8207983bc07999b2c493e2797a351b5"
+    },
+    {
+      "path": "dashboard/tests/feed-replies.test.js",
+      "bytes": 33111,
+      "sha256": "16f3bba8d05cf95e2113d3d705b7facc7f9d33638ab74f2aee163abc00843a6d"
+    },
+    {
+      "path": "dashboard/tests/launcher.test.js",
+      "bytes": 4093,
+      "sha256": "c7d82f4cd0b72fd53c387187cac497704e2adec16881e937cd7625d1097d6738"
+    },
+    {
+      "path": "dashboard/tests/live-analytics.test.js",
+      "bytes": 8629,
+      "sha256": "21c85a1ac3ed62491db2a1085759d38130b9ce2622638154643ddf6191409093"
+    },
+    {
+      "path": "dashboard/tests/outlook.test.js",
+      "bytes": 9742,
+      "sha256": "be084dcc871a7963e8006a9fcdcf1b20e1d6fd53cc013d949d3da2dcc0ceb437"
+    },
+    {
+      "path": "dashboard/tests/phone-access.test.js",
+      "bytes": 4402,
+      "sha256": "543093f937ee62359e61a711fed1d3ee3e8e34ba4c7bf756793ba1dc2e40fbe3"
+    },
+    {
+      "path": "dashboard/tests/post-delete.test.js",
+      "bytes": 1935,
+      "sha256": "a51050421f3d4251824e1623e67d17afb2a27ac05bc3400febfb29e350d287af"
+    },
+    {
+      "path": "dashboard/tests/publishing-recovery.test.js",
+      "bytes": 6294,
+      "sha256": "260c67c7665a443e13eb0d31677531bab1489b907687f6cd0fb9b5f3015d9597"
+    },
+    {
+      "path": "dashboard/tests/reset-local-data.test.js",
+      "bytes": 2440,
+      "sha256": "612cde61c6929cc1f38cc18a9d60068512932184bfaec6cceead20a39b2b45bf"
+    },
+    {
+      "path": "dashboard/tests/social-analytics.test.js",
+      "bytes": 9157,
+      "sha256": "3323aad4d9947b00ebc78ffcf70b37d2fefd82aab90aa9501fd70833529024b4"
+    },
+    {
+      "path": "dashboard/tests/test_analytics_ui.py",
+      "bytes": 14270,
+      "sha256": "fa34c314da32dfa022d789e1037abe544cd38011ef0dce88a753405d646fea30"
+    },
+    {
+      "path": "dashboard/tests/test_comment_history_ui.py",
+      "bytes": 7347,
+      "sha256": "2ee4a56694fae29c469e5a11b111cf8c93e2a8dbf818c38e3923cb8bd5d6624f"
+    },
+    {
+      "path": "dashboard/tests/test_draft_delivery_ui.py",
+      "bytes": 4159,
+      "sha256": "e9a35b5c00b2b6a9c00553d89303ef387170d8fb67bb17895927df6be31e197f"
+    },
+    {
+      "path": "dashboard/tests/test_engagement_ui.py",
+      "bytes": 4265,
+      "sha256": "91c5b46c62732d2fe5a6d077e89d4829e4fbae18a918967e3cb72e004d9a72cf"
+    },
+    {
+      "path": "dashboard/tests/test_feed_ui.py",
+      "bytes": 6253,
+      "sha256": "d4dd8d4a3481043ab31760c4ea1a53bde875b0531db95653c731d1d8f610953b"
+    },
+    {
+      "path": "dashboard/tests/test_layout_ui.py",
+      "bytes": 5989,
+      "sha256": "28775f6000d71cd9904438e2ece70181861e5544e3ed822da8cec2bb4966e559"
+    },
+    {
+      "path": "dashboard/tests/test_outlook_ui.py",
+      "bytes": 6199,
+      "sha256": "83701dd5550b15f0f84d6e5c9bcef0956c075ec3d0ac36035e4949d50db9bcf6"
+    },
+    {
+      "path": "dashboard/tests/test_pagination_ui.py",
+      "bytes": 3058,
+      "sha256": "2a9052cff2949c49e48eb88a829372cb9dd8f3e31f408accc87131eb57dc0ba6"
+    },
+    {
+      "path": "dashboard/tests/test_phone_ui.py",
+      "bytes": 2081,
+      "sha256": "3b246c9343f89671bdb3574a0ae47db73b3e7cb3834f502c0e0ba3bee8ae31f2"
+    },
+    {
+      "path": "dashboard/tests/test_story_ui.py",
+      "bytes": 3218,
+      "sha256": "e32d425e20c6042eb29443b2e98a22646d3aadd35130bed9242895239f0551e7"
+    },
+    {
+      "path": "dashboard/tests/test_ui.py",
+      "bytes": 11546,
+      "sha256": "dd7c92699779a38e9ab7d9b8834d0519adbfdc0c21729dce6d545e9599198b1c"
+    },
+    {
+      "path": "dashboard/tests/ui-server.js",
+      "bytes": 1864,
+      "sha256": "f40d49d1f717cab22c01d2ae439a464bce791cfe371b52b57f49513effd3f6fa"
+    },
+    {
+      "path": "deployment/vercel/build.mjs",
+      "bytes": 1987,
+      "sha256": "6bf6b3e6816869a9c62ab06074d0460b28b5f570e703551962edcb2ac2719079"
+    },
+    {
+      "path": "deployment/vercel/package.json",
+      "bytes": 142,
+      "sha256": "e360e83398aa4395ff8788690703aeef1f1613da422a7e422af4eafc874a73f9"
+    },
+    {
+      "path": "deployment/vercel/vercel.json",
+      "bytes": 851,
+      "sha256": "734d441258d6a1a613f98b524222c375c1b06c9b7bf6c791291a1395d1b94535"
+    },
+    {
+      "path": "linkedin-automation/.gitignore",
+      "bytes": 124,
+      "sha256": "c03f2cf8825113fb121ddf650a918e88ba4d0eb5979f54035ea6b8b3ec2f74cc"
+    },
+    {
+      "path": "linkedin-automation/README.md",
+      "bytes": 9535,
+      "sha256": "c4535210d89d086086605214e477dc94f0b432e8549f98b5cd9b9e15edcee13c"
+    },
+    {
+      "path": "linkedin-automation/pyproject.toml",
+      "bytes": 654,
+      "sha256": "45da56f615af7f04a38d7409e157d8e3adc274b2ab2a03d50ec29b81e9935248"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/__init__.py",
+      "bytes": 56,
+      "sha256": "4e0e7cbf813f09a28a084d4bf916dc18c749026a3a6efb233dc57b3079265e16"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/__main__.py",
+      "bytes": 67,
+      "sha256": "3ae0e5a384922d9ca8a3f0fa26550e40491494ad6545490bbe68a08b5e1d6869"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/analytics_cli.py",
+      "bytes": 9295,
+      "sha256": "4c484ee0a723f9c6d76548e0949b60de5fcd537c7f1966bc9b75dedbff49ea4f"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/browser.py",
+      "bytes": 2928,
+      "sha256": "17b540390e611b6f3e20772bca444c55e47de9c3f5ac98db464319dd99d5a5be"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/cli.py",
+      "bytes": 8952,
+      "sha256": "68901399455ddd025e5a73035c06847a94989732feaab3b262e1e216205d65cf"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/comment_history_cli.py",
+      "bytes": 13562,
+      "sha256": "e45132ef0edc4a1047c56f98555ddc47c71853b64bf18e1cd8e63de6a5584493"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/config.py",
+      "bytes": 1846,
+      "sha256": "df1b255fecf4d2a6559647be245d4904fb820bce1d30ee663453be53b70a67bf"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/engagement_cli.py",
+      "bytes": 17412,
+      "sha256": "4f38b9b92a2345ef558eee846b074b3003a65aadc0eaa29e644bb4b0594d2d31"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/errors.py",
+      "bytes": 161,
+      "sha256": "299c03fa52fe16dd7eb78c4498479708e25c110d9afbc24564559d8df072ba86"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/facebook_verify_cli.py",
+      "bytes": 2565,
+      "sha256": "ed3f58c0e67fcfaf5733b5b0c333d0519a6d0cb4c02f2570dc418508ed20b44f"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/instagram_feed_cli.py",
+      "bytes": 13351,
+      "sha256": "983447ba57dfa038de647a630ea1b6e9cc34501ef4149261a5a5b7fbd9920178"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/instagram_link_cli.py",
+      "bytes": 2166,
+      "sha256": "558485b45c9f2999599756e07f0cceddae07d95b8bd2a0a23b2dae98a6a998f0"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/owned_analytics_cli.py",
+      "bytes": 12789,
+      "sha256": "0fe42e1ceca3e0bdda66b2240542e4036d2d623aa4e511297d0636e05617c1f2"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/__init__.py",
+      "bytes": 77,
+      "sha256": "2a0fbf34e48c5154d024e4df92f99aafc5d7030fea4ea33457e19854356a2655"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/company.py",
+      "bytes": 5641,
+      "sha256": "6b1c1db179fdd4b81159490c67c9b71060c88632763c6ed1041fa471464c0fe0"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/composer.py",
+      "bytes": 5984,
+      "sha256": "6f15ad3fe9f52888e028f4ae66b4cc1f00425af80b5f15e1937b5eb54ecb89d1"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/facebook.py",
+      "bytes": 4470,
+      "sha256": "72c55132c985050072c47a16deee318703e215d32778d04ce0b3c311247dc823"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/facebook_composer.py",
+      "bytes": 10736,
+      "sha256": "ccaf3d10beddb07c0a8e3b1d49fb680bbec29446d33a156380a2f032300c078f"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/facebook_publication.py",
+      "bytes": 6619,
+      "sha256": "0cda0db8d2f7af0fa98eee964ac4d65bfdef410a5fe5ee191019cda4ae1f5469"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/feed.py",
+      "bytes": 3508,
+      "sha256": "27d57f20fc8472dee2422679c42b698cfb4e18696e9a84a4f34e63916a9bcdd9"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/instagram.py",
+      "bytes": 6090,
+      "sha256": "f952f105efb60303011581d0daee4796622ce75eaafda3e7249ea79c0571b10f"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/instagram_comments.py",
+      "bytes": 1714,
+      "sha256": "2d52bf493c11056db8eaeab5c336c48fc952f5144da4faf110fe5d9454606668"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/instagram_composer.py",
+      "bytes": 6303,
+      "sha256": "a8b6f5a3d6cc41c56f6f2bf87ef68fb7ff4e3ca7f076ea85c37aeddd2e961c9a"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/instagram_hashtags.py",
+      "bytes": 2672,
+      "sha256": "30b9494c97c69a8f33228f79c2b8376b08413b11d72a3bd739020393799601a4"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/instagram_links.py",
+      "bytes": 4298,
+      "sha256": "efd18289f82b51c757ec03e95bdc21a8637c26fa75ba830dcf2800d4732a766d"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/meta_story_composer.py",
+      "bytes": 5176,
+      "sha256": "c8bfe832293e1a397deaf05e683e24050131aeee5e696bb421bd6b13b59c9e43"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/x.py",
+      "bytes": 2439,
+      "sha256": "775460c1ff63bcbb03383a3d3fe1b0216414b33de39a7b776530bdd217c51696"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/x_composer.py",
+      "bytes": 7667,
+      "sha256": "d13bfd1526b6285c495c619bebcd6493ceb59e0d87c352738bac9dcbad5c64b6"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/pages/x_publication.py",
+      "bytes": 7333,
+      "sha256": "203392bc8cbe3f81042a186d4cd86d4c6a5b3284bd216d44bf673298841b4682"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/post.py",
+      "bytes": 4999,
+      "sha256": "613d24a8d47398cbfd2004f7447f88f185f50792a2fa143d142df5c5da657111"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/protected_storage.py",
+      "bytes": 4089,
+      "sha256": "cfdbea6a8aff4b85e041bc518db153cbe7285a92b6a1554756667f5b75cbcccd"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/session.py",
+      "bytes": 3830,
+      "sha256": "8a962905964d0040cef0fae90741ebfced669a4296a1dcbf5a55782b9b035951"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/workflows.py",
+      "bytes": 7741,
+      "sha256": "50fd859261886ce5a2c9f1ae6d423a6d95a22686edea77e406e5cc90d081bb4f"
+    },
+    {
+      "path": "linkedin-automation/src/linkedin_automation/x_verify_cli.py",
+      "bytes": 2261,
+      "sha256": "84dd2052f4d891772d7b5a58c9b2dedd4a00b79ca7f48b3087954fbd5e2ae42e"
+    },
+    {
+      "path": "linkedin-automation/tests/conftest.py",
+      "bytes": 400,
+      "sha256": "f23e0dd550d2d04c046e335a94f5e19c317f83aad74ec97bc350a86d40796afd"
+    },
+    {
+      "path": "linkedin-automation/tests/test_analytics.py",
+      "bytes": 918,
+      "sha256": "3e5fc63c89756b34be6c61a4186c29d2f397b9a7d541c1e49fb5eebfca75a8b5"
+    },
+    {
+      "path": "linkedin-automation/tests/test_comment_history.py",
+      "bytes": 5352,
+      "sha256": "d3e6c6aef1679002f15680b3ffcd1a5a7d51e13a1bcab8241d40fd0a52eae9b2"
+    },
+    {
+      "path": "linkedin-automation/tests/test_company.py",
+      "bytes": 5521,
+      "sha256": "217d49b62b7c53a4127f826bd97d0de8ac846514618cd76ce5a987f2bebd1fee"
+    },
+    {
+      "path": "linkedin-automation/tests/test_engagement.py",
+      "bytes": 5775,
+      "sha256": "42da39f6d9bfeb0919a2b06422ba88abb1bbcfa02508854c691c7f8c16cc6f9c"
+    },
+    {
+      "path": "linkedin-automation/tests/test_facebook.py",
+      "bytes": 2798,
+      "sha256": "d7f35e72d60d811c19d4fbc8fe3ad6f7f5cdccbce25828f41983e8b113d2653a"
+    },
+    {
+      "path": "linkedin-automation/tests/test_facebook_post.py",
+      "bytes": 10776,
+      "sha256": "668a4950e9530b62f1a619e2b516e3f930d5fdb068a0123b92e15c07e4f6b005"
+    },
+    {
+      "path": "linkedin-automation/tests/test_image_post.py",
+      "bytes": 10487,
+      "sha256": "f9c5fc9b367a876c168e9c2615a08623fe83e07a0d25740dbbdef86531ded6c0"
+    },
+    {
+      "path": "linkedin-automation/tests/test_instagram.py",
+      "bytes": 3924,
+      "sha256": "5fe22ff0f6d88267807cda81614324f3b12be89da73588f363eaae05254c435b"
+    },
+    {
+      "path": "linkedin-automation/tests/test_instagram_feed.py",
+      "bytes": 13732,
+      "sha256": "d0a88e8aa908be497084f1b8f029fea21fc6888f7e6205a303ecf8ac896bcfb5"
+    },
+    {
+      "path": "linkedin-automation/tests/test_instagram_links.py",
+      "bytes": 2834,
+      "sha256": "4c1757ded5615044be0966c5a3dcf75313fe67a9065853628bee8e4c8927d0f4"
+    },
+    {
+      "path": "linkedin-automation/tests/test_instagram_post.py",
+      "bytes": 6744,
+      "sha256": "b995a13c0f75f652db7c4bc37f6805437edcb9ddf01905142ad8b32aee127ea2"
+    },
+    {
+      "path": "linkedin-automation/tests/test_meta_story.py",
+      "bytes": 2646,
+      "sha256": "c5bdc703a2c4871b17a546c72d4a8018094b41e0b176896cb6b166790ab894db"
+    },
+    {
+      "path": "linkedin-automation/tests/test_owned_analytics.py",
+      "bytes": 1940,
+      "sha256": "00a4e3a208aed0648c9df3da69753131125142b98788d5a5734081ab0b75a4f3"
+    },
+    {
+      "path": "linkedin-automation/tests/test_session.py",
+      "bytes": 6173,
+      "sha256": "f86b9650a9c9e06444cdad5fc699a770ba40c08d92b72cbf9fe5d6ef9c0e4906"
+    },
+    {
+      "path": "linkedin-automation/tests/test_session_migration.py",
+      "bytes": 1798,
+      "sha256": "8694fb013c4f0706d7fcda7fa49e70a6e5b44c2941461286efdd3bb9561218d8"
+    },
+    {
+      "path": "linkedin-automation/tests/test_start_post.py",
+      "bytes": 4697,
+      "sha256": "2abe4e7d13a62524441ef2f38045cddd17df5ed51a264c5888ddd88288d2a589"
+    },
+    {
+      "path": "linkedin-automation/tests/test_x.py",
+      "bytes": 3950,
+      "sha256": "3d037a0a654344bb636c5c44ab2d36999904a5c08d2497f6e5ee4bed9af77406"
+    },
+    {
+      "path": "linkedin-automation/tests/test_x_post.py",
+      "bytes": 6378,
+      "sha256": "3686ffcace49285db0f3fd46c2bc9131b35eb5c9bdbee19f38c2d2e5beeb05cf"
+    },
+    {
+      "path": "scripts/package-source.mjs",
+      "bytes": 2457,
+      "sha256": "eb26e23d3423daeaf4577851c62e170a484dfa4ebc9855d471bd961a72b6bc82"
+    }
+  ],
+  "excludes": "Saved logins, runtime data, local access settings, dependencies, test artifacts, deployment credentials, and unrelated media projects."
+}
