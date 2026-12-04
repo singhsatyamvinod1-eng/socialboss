@@ -29,11 +29,12 @@ This version is configured for IDSSPL's social profiles. Review the account targ
 - **Overview:** activity summary, regular recent posts, upcoming content, channel status, and attention notices.
 - **Posts:** regular posts only, with drafts, scheduling, supported image/video uploads, filters, pagination, details, and local record deletion.
 - **Meta stories:** separate Facebook and Instagram story creation, scheduling, and history.
-- **Feed replies:** Instagram hashtag selection, engagement thresholds, reply previews, manual sending, and configurable automatic runs using local Ollama.
+- **Feed replies:** Instagram hashtag selection, engagement thresholds, reply previews, manual sending, and configurable automatic runs using local Ollama. Choose 1–10 successful replies per cycle and a wait of 1–1,440 minutes after each completed cycle (default 3 replies / 20 minutes). Confirmed progress survives restarts. Stopped cycles can resume; uncertain submissions remain reserved for review to prevent duplicates.
 - **Comment history:** saved replies, measurement checks, and confirmed Instagram comment deletion.
 - **Analytics:** available impressions, clicks, likes, comments, engagement rate, and reach; date filters, live collection, CSV import, and exports. Unavailable measurements remain unknown rather than zero.
 - **Accounts:** social sign-in/session management, Outlook profile connection, offline mode, and private phone access settings.
 - A responsive dark interface with animated brand artwork and reduced-motion support.
+- Activity dates, times, and timezone labels on tasks, post/story records, comment history, analytics measurements, and account results. Older reply items without their own timestamp display the run's start time explicitly.
 
 Platform browser layouts and account permissions affect automation. A failed or uncertain submission must be reviewed before retrying to avoid duplicate posts. Deleting a post record from Socialboss does not imply deleting the published post from the social platform; read the confirmation shown for the action.
 

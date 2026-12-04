@@ -300,11 +300,11 @@ export async function createApplication(projectRoot, {
       if (outlookReturn) {
         try {
           const account = await outlook.finish(url.searchParams);
-          automation.accountResult = { platform: 'outlook', ok: true, message: `Outlook connected: ${account.email}` };
+          automation.accountResult = { at: new Date().toISOString(), platform: 'outlook', ok: true, message: `Outlook connected: ${account.email}` };
           return outlookCallback(response, true, `Connected ${account.email}. You can return to Socialboss.`, webHosting?.dashboardUrl);
         } catch (error) {
           const message = error.status ? error.message : 'Could not save the Outlook connection. Try again in Accounts.';
-          automation.accountResult = { platform: 'outlook', ok: false, message };
+          automation.accountResult = { at: new Date().toISOString(), platform: 'outlook', ok: false, message };
           return outlookCallback(response, false, message, webHosting?.dashboardUrl);
         }
       }
@@ -325,7 +325,7 @@ export async function createApplication(projectRoot, {
           return json(response, 200, await outlook.disconnect());
         }
         const account = await outlook.verify();
-        automation.accountResult = { platform: 'outlook', ok: true, message: `Outlook connection verified: ${account.email}` };
+        automation.accountResult = { at: new Date().toISOString(), platform: 'outlook', ok: true, message: `Outlook connection verified: ${account.email}` };
         return json(response, 200, account);
       }
       if (request.method === 'POST' && route === '/api/posts') {

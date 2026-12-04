@@ -222,11 +222,14 @@ test('automatic cycle pauses after an unconfirmed submission', async t => {
   await service.autoTick(firstDue);
   assert.equal(service.current.status, 'needs_attention');
   assert.equal(service.settings.autoPaused, true);
+  assert.equal(service.settings.autoPauseReason, 'needs_attention');
   await service.autoTick(firstDue + 20 * 60 * 1000);
   assert.equal(calls.filter(call => call.module.endsWith('instagram_feed_cli')).length, 1);
   await service.configure(['dance'], { autoEnabled: false });
+  assert.equal(service.settings.autoPauseReason, null);
   await service.configure(['dance'], { autoEnabled: true });
   assert.equal(service.settings.autoPaused, false);
+  assert.equal(service.settings.autoPauseReason, null);
 });
 
 test('automatic cycle verifies an uncertain reply before deciding whether to pause', async t => {
@@ -248,7 +251,7 @@ test('automatic cycle verifies an uncertain reply before deciding whether to pau
   assert.equal(calls.filter(call => call.job.action === 'reply').length, 1);
 });
 
-test('existing 30-minute schedule moves its next check to 20 minutes after the last run', async t => {
+test('existing custom interval and due date survive restart', async t => {
   const { root, service, automation, model } = await fixture(t);
   await service.configure(['dance'], { autoEnabled: true });
   service.settings.autoIntervalMinutes = 30;
@@ -256,8 +259,151 @@ test('existing 30-minute schedule moves its next check to 20 minutes after the l
   service.settings.autoNextAt = '2026-12-01T12:30:00.000Z';
   await fs.writeFile(path.join(root, 'feed-replies', 'settings.json'), JSON.stringify(service.settings));
   const restarted = new FeedReplies(root, automation, model); await restarted.initialize();
-  assert.equal(restarted.settings.autoIntervalMinutes, 20);
-  assert.equal(restarted.settings.autoNextAt, '2026-12-01T12:20:00.000Z');
+  assert.equal(restarted.settings.autoIntervalMinutes, 30);
+  assert.equal(restarted.settings.autoRepliesPerCycle, 3);
+  assert.equal(restarted.settings.autoNextAt, '2026-12-01T12:30:00.000Z');
+});
+
+test('automatic schedule validates and persists editable count and wait time', async t => {
+  const { root, service, automation, model } = await fixture(t);
+  for (const value of [0, 11, 1.5, '3', NaN, true, null, [], {}]) await assert.rejects(service.configure(['dance'], { autoRepliesPerCycle: value }), { status: 400 });
+  for (const value of [0, 1441, 1.5, '20', NaN, true, null, [], {}]) await assert.rejects(service.configure(['dance'], { autoIntervalMinutes: value }), { status: 400 });
+  await assert.rejects(service.configure(['dance'], { resumeAuto: 'yes' }), { status: 400 });
+  await assert.rejects(service.configure(['dance'], { resumeAuto: true }), { status: 400 });
+  await service.configure(['dance'], { autoEnabled: true, autoRepliesPerCycle: 5, autoIntervalMinutes: 45 });
+  const restarted = new FeedReplies(root, automation, model); await restarted.initialize();
+  assert.equal(restarted.settings.autoRepliesPerCycle, 5);
+  assert.equal(restarted.settings.autoIntervalMinutes, 45);
+});
+
+test('custom cycle keeps successes across target edits and restart, then waits the selected interval', async t => {
+  const { root, service, automation, model, items, calls } = await fixture(t);
+  await service.configure(['dance'], { autoEnabled: true, autoRepliesPerCycle: 4, autoIntervalMinutes: 45 });
+  await service.autoTick(Date.parse(service.settings.autoNextAt));
+  assert.equal(service.settings.autoBatchConfirmed, 2);
+  assert.equal(service.settings.autoCompletedCycles, 0);
+  await service.configure(['dance'], { autoRepliesPerCycle: 5 });
+  assert.equal(service.settings.autoBatchConfirmed, 2);
+  for (let number = 3; number <= 5; number++) items.push({ post: { platform: 'instagram', postUrl: `https://www.instagram.com/p/test${number}/`, text: 'A dance #dance', engagement: { likes: 200, comments: 20 } },
+    target: { id: `c${number}`, author: 'Bob', text: 'Great post!', actionable: true }, images: [] });
+  const restarted = new FeedReplies(root, automation, model); await restarted.initialize();
+  const due = Date.parse(restarted.settings.autoNextAt);
+  await restarted.autoTick(due);
+  assert.equal(restarted.current.maxPosts, 3);
+  assert.equal(restarted.settings.autoBatchConfirmed, 5);
+  assert.equal(restarted.settings.autoCompletedCycles, 1);
+  assert.equal(restarted.settings.autoBatchCompletedAt, restarted.settings.autoLastCompletedAt);
+  assert.equal(Date.parse(restarted.settings.autoNextAt) - Date.parse(restarted.settings.autoLastCompletedAt), 45 * 60_000);
+  const twice = new FeedReplies(root, automation, model); await twice.initialize();
+  assert.equal(twice.settings.autoCompletedCycles, 1);
+  assert.equal(twice.settings.autoBatchConfirmed, 5);
+  await twice.autoTick(Date.parse(twice.settings.autoNextAt) - 1);
+  assert.equal(calls.filter(call => call.job.action === 'reply').length, 5);
+  await twice.configure(['dance'], { autoIntervalMinutes: 60 });
+  assert.equal(Date.parse(twice.settings.autoNextAt) - Date.parse(twice.settings.autoLastCompletedAt), 60 * 60_000);
+  await twice.autoTick(Date.parse(twice.settings.autoNextAt));
+  assert.equal(twice.settings.autoBatchConfirmed, 0);
+  assert.equal(twice.settings.autoCompletedCycles, 1);
+  assert.equal(calls.filter(call => call.job.action === 'reply').length, 5);
+});
+
+test('lowering a partial cycle target completes it without discarding successes or recounting', async t => {
+  const { root, service, automation, model } = await fixture(t);
+  await service.configure(['dance'], { autoEnabled: true, autoRepliesPerCycle: 5 });
+  await service.autoTick(Date.parse(service.settings.autoNextAt));
+  await service.configure(['dance'], { autoRepliesPerCycle: 1 });
+  assert.equal(service.settings.autoBatchConfirmed, 2);
+  assert.equal(service.settings.autoCompletedCycles, 1);
+  assert.ok(service.settings.autoBatchCompletedAt);
+  await service.configure(['dance'], { autoEnabled: false });
+  await service.configure(['dance'], { autoEnabled: true });
+  const restarted = new FeedReplies(root, automation, model); await restarted.initialize();
+  assert.equal(restarted.settings.autoBatchConfirmed, 2);
+  assert.equal(restarted.settings.autoCompletedCycles, 1);
+});
+
+test('confirmed progress and item timestamps are available before a cycle finishes', async t => {
+  const { root, service, model } = await fixture(t);
+  let release;
+  let attempt = 0;
+  model.reply = async () => ++attempt === 1 ? { text: 'First reply' } : new Promise(resolve => { release = resolve; });
+  await service.configure(['dance'], { autoEnabled: true, autoRepliesPerCycle: 2 });
+  const tick = service.autoTick(Date.parse(service.settings.autoNextAt));
+  while (!release) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(service.settings.autoBatchConfirmed, 1);
+  const item = service.current.items[0];
+  for (const field of ['createdAt', 'updatedAt', 'submittedAt', 'confirmedAt']) assert.ok(Number.isFinite(Date.parse(item[field])), field);
+  assert.equal(JSON.parse(await fs.readFile(path.join(root, 'feed-replies', 'settings.json'), 'utf8')).autoBatchConfirmed, 1);
+  release({ text: 'Second reply' }); await tick;
+  assert.equal(service.settings.autoBatchConfirmed, 2);
+  assert.equal(service.settings.autoCompletedCycles, 1);
+  assert.ok(Number.isFinite(Date.parse(service.current.updatedAt)));
+});
+
+test('explicit resume preserves successful replies and skips uncertain reserved targets', async t => {
+  const { service, automation, items, calls } = await fixture(t);
+  const run = automation.run;
+  let submissions = 0;
+  automation.run = async function(args, module) {
+    const result = await run.call(this, args, module);
+    if (module.endsWith('engagement_cli') && ++submissions === 2) {
+      const job = JSON.parse(await fs.readFile(args[1], 'utf8'));
+      await fs.writeFile(job.resultFile, JSON.stringify({ status: 'needs_attention', message: 'Submission not confirmed.' }));
+    }
+    return result;
+  };
+  await service.configure(['dance'], { autoEnabled: true, autoRepliesPerCycle: 2 });
+  await service.autoTick(Date.parse(service.settings.autoNextAt));
+  assert.equal(service.settings.autoPaused, true);
+  assert.equal(service.settings.autoPauseReason, 'needs_attention');
+  assert.equal(service.settings.autoBatchConfirmed, 1);
+  await service.configure(['dance'], { autoIntervalMinutes: 30 });
+  assert.equal(service.settings.autoPaused, true);
+  items.push({ post: { platform: 'instagram', postUrl: 'https://www.instagram.com/p/test3/', text: 'A dance #dance', engagement: { likes: 200, comments: 20 } },
+    target: { id: 'c3', author: 'Bob', text: 'Great post!', actionable: true }, images: [] });
+  await service.configure(['dance'], { resumeAuto: true });
+  assert.equal(service.settings.autoBatchConfirmed, 1);
+  assert.equal(service.settings.autoPaused, false);
+  assert.equal(service.settings.autoPauseReason, null);
+  await service.autoTick(Date.parse(service.settings.autoNextAt));
+  assert.equal(service.settings.autoBatchConfirmed, 2);
+  assert.equal(service.settings.autoCompletedCycles, 1);
+  assert.equal(calls.filter(call => call.job.action === 'reply').length, 3);
+  assert.equal(calls.filter(call => call.job.action === 'reply' && call.job.target.id === 'c2').length, 1);
+});
+
+test('stopped schedule keeps its pause reason when a manual preview replaces the latest run', async t => {
+  const { root, service, automation, model } = await fixture(t);
+  let release;
+  const reply = model.reply;
+  model.reply = () => new Promise(resolve => { release = resolve; });
+  await service.configure(['dance'], { autoEnabled: true });
+  const tick = service.autoTick(Date.parse(service.settings.autoNextAt));
+  while (!release) await new Promise(resolve => setTimeout(resolve, 5));
+  await service.stop(); release({ text: 'Not sent' }); await tick;
+  assert.equal(service.settings.autoPauseReason, 'stopped');
+  model.reply = reply;
+  await service.start({ mode: 'preview', hashtags: ['dance'], maxPosts: 1 }); await service.task;
+  const restarted = new FeedReplies(root, automation, model); await restarted.initialize();
+  assert.equal(restarted.current.mode, 'preview');
+  assert.equal(restarted.settings.autoPaused, true);
+  assert.equal(restarted.settings.autoPauseReason, 'stopped');
+  await restarted.configure(['dance'], { resumeAuto: true });
+  assert.equal(restarted.settings.autoPauseReason, null);
+});
+
+test('legacy interrupted automatic run gets a persisted review pause reason on restart', async t => {
+  const { root, service, automation, model } = await fixture(t);
+  await service.configure(['dance'], { autoEnabled: true });
+  await service.autoTick(Date.parse(service.settings.autoNextAt));
+  service.current.status = 'running';
+  await service.save();
+  delete service.settings.autoPauseReason;
+  await fs.writeFile(path.join(root, 'feed-replies', 'settings.json'), JSON.stringify(service.settings));
+  const restarted = new FeedReplies(root, automation, model); await restarted.initialize();
+  assert.equal(restarted.settings.autoPaused, true);
+  assert.equal(restarted.settings.autoPauseReason, 'interrupted');
+  assert.equal(JSON.parse(await fs.readFile(path.join(root, 'feed-replies', 'settings.json'), 'utf8')).autoPauseReason, 'interrupted');
 });
 
 test('uncertain replies stop the batch and remain reserved', async t => {
@@ -294,10 +440,16 @@ test('feed and model HTTP actions require the dashboard token', async t => {
   for (const endpoint of ['/api/ai/reply', '/api/feed-replies/start', '/api/feed-replies/stop', '/api/feed-replies/settings', '/api/feed-replies/send-preview']) {
     assert.equal((await fetch(url + endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 403);
   }
-  const configured = await fetch(url + '/api/feed-replies/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Socialboss-Token': state.token }, body: JSON.stringify({ hashtags: '#NBFC#IDSSPL #nbfc' }) });
+  const configured = await fetch(url + '/api/feed-replies/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Socialboss-Token': state.token }, body: JSON.stringify({ hashtags: '#NBFC#IDSSPL #nbfc', autoRepliesPerCycle: 4, autoIntervalMinutes: 35 }) });
   assert.equal(configured.status, 200);
-  assert.deepEqual((await configured.json()).hashtags, ['nbfc', 'idsspl']);
-  assert.deepEqual((await (await fetch(url + '/api/state')).json()).feedSettings.hashtags, ['nbfc', 'idsspl']);
+  const configuredSettings = await configured.json();
+  assert.deepEqual(configuredSettings.hashtags, ['nbfc', 'idsspl']);
+  assert.equal(configuredSettings.autoRepliesPerCycle, 4);
+  assert.equal(configuredSettings.autoIntervalMinutes, 35);
+  const savedSettings = (await (await fetch(url + '/api/state')).json()).feedSettings;
+  assert.deepEqual(savedSettings.hashtags, ['nbfc', 'idsspl']);
+  assert.equal(savedSettings.autoRepliesPerCycle, 4);
+  assert.equal(savedSettings.autoIntervalMinutes, 35);
   const response = await fetch(url + '/api/feed-replies/start', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Socialboss-Token': state.token }, body: JSON.stringify({ mode: 'preview', maxPosts: 1, hashtags: ['dance'] }) });
   assert.equal(response.status, 202); await app.feedReplies.task;
 });

@@ -3039,6 +3039,48 @@ input,select,textarea { min-width:0; }
 @media(max-width:1000px) { .feed-workspace { grid-template-columns:1fr; } .feed-run-actions { grid-template-columns:1fr 1fr; } }
 @media(max-width:520px) { .feed-thresholds { gap:12px; } .feed-controls { grid-template-columns:1fr; } }
 /* Decorative motion stays away from reading and task controls. */
+.schedule-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap; }
+.schedule-heading .feed-auto-toggle { margin:0; }
+.feed-automation { padding-top:20px; }
+.feed-schedule-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0 12px;align-items:end; }
+.feed-schedule-fields .field { min-width:0;margin:0; }
+.feed-schedule-fields input { width:100%;min-height:44px; }
+.feed-schedule-fields label { font-size:12px;line-height:1.5; }
+.feed-schedule-fields .optional { display:block; }
+.feed-cycle-status { padding:16px;margin:16px 0;background:var(--surface-muted);border:1px solid var(--line);border-radius:14px; }
+.cycle-progress-heading { display:flex;justify-content:space-between;gap:12px;font-size:12px;line-height:1.5; }
+.cycle-progress-heading strong { color:var(--primary);font-size:18px;white-space:nowrap; }
+#feed-cycle-progress { display:block;appearance:none;border:0;border-radius:6px;width:100%;height:7px;margin:12px 0 16px;overflow:hidden;background:var(--surface); }
+#feed-cycle-progress::-webkit-progress-bar { background:var(--surface);border-radius:6px; }
+#feed-cycle-progress::-webkit-progress-value { background:var(--primary);border-radius:6px; }
+#feed-cycle-progress::-moz-progress-bar { background:var(--primary);border-radius:6px; }
+.schedule-facts { display:grid;gap:12px;margin:0;font-size:12px;line-height:1.6; }
+.schedule-facts>div { display:grid;grid-template-columns:minmax(90px,.8fr) minmax(0,1.2fr);gap:12px; }
+.schedule-facts dt { color:var(--text-muted); }
+.schedule-facts dd { margin:0;text-align:right;overflow-wrap:anywhere;color:var(--text); }
+.schedule-buttons { display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px; }
+.schedule-buttons .text-link { font-size:12px; }
+.activity-times { display:flex;flex-wrap:wrap;gap:5px 16px;color:var(--text-muted);font-size:12px;line-height:1.65; }
+.activity-times:empty { display:none; }
+.feed-result .activity-times { margin:7px 0 10px; }
+.panel-heading .activity-times { margin-top:8px; }
+.analytics-update-heading .activity-times { flex-direction:column;align-items:flex-end; }
+.post-meta time { white-space:normal;overflow-wrap:anywhere; }
+.topbar .today { display:block;color:#59545e;font-size:12px;line-height:1.5;max-width:235px;white-space:normal;text-align:right; }
+.feed-setup { grid-column:1;grid-row:1; }
+.feed-actions-panel { grid-column:2;grid-row:1 / span 2; }
+.feed-workspace .feed-results-panel { grid-column:1;grid-row:2;margin-top:0;min-width:0; }
+@media(max-width:1000px) {
+  .feed-setup,.feed-actions-panel,.feed-workspace .feed-results-panel { grid-column:1;grid-row:auto; }
+}
+@media(max-width:520px) {
+  .topbar { height:auto;min-height:94px;flex-wrap:wrap;gap:8px;padding-top:10px;padding-bottom:10px; }
+  .topbar-right { width:100%;justify-content:space-between; }
+  .topbar .today { font-size:11px;text-align:left;max-width:100%; }
+  .topbar-right .avatar { display:none; }
+  .feed-schedule-fields { gap:12px; }
+  .analytics-update-heading .activity-times { align-items:flex-start; }
+}
 @media(prefers-reduced-motion:no-preference) {
   .workspace-brand-art img { animation:mascot-float 7s ease-in-out infinite; }
   .brand-lockup img { animation:mascot-nod 6.8s ease-in-out infinite; }

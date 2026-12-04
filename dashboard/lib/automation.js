@@ -79,7 +79,7 @@ export class Automation {
       if (this.protectedStorage) await this.protectedStorage.write(file, state);
       else await writeJson(file, state);
       const message = 'X cookies saved. Use Verify / reconnect to check that X accepts this session.';
-      this.accountResult = { platform: 'x', ok: true, message };
+      this.accountResult = { platform: 'x', ok: true, message, at: new Date().toISOString() };
       return { imported: true, message };
     } finally { this.busy = null; }
   }
@@ -103,7 +103,7 @@ export class Automation {
       }
       this.sessionChecks.delete(id);
       const message = `${platform.name} saved session cleared. Reconnect to use this account again.`;
-      this.accountResult = { platform: id, ok: true, message };
+      this.accountResult = { platform: id, ok: true, message, at: new Date().toISOString() };
       return { cleared: true, platform: id, message };
     } finally { this.busy = null; }
   }
@@ -140,11 +140,11 @@ export class Automation {
       ...(fresh ? ['--fresh-login'] : []),
       '--close-on-success', '--no-keep-open-on-error']).then(result => {
       const detail = (result.output || '').split(/\r?\n/).filter(line => /ERROR/.test(line)).at(-1)?.replace(/^.*?ERROR\s*/, '');
-      this.accountResult = { platform: id, ok: result.code === 0,
+      this.accountResult = { platform: id, ok: result.code === 0, at: new Date().toISOString(),
         message: result.code === 0 ? `${platform.name} login verified and session saved.`
           : (detail || `${platform.name} login was not completed. Reconnect and finish any verification in the browser.`).slice(0, 700) };
     }).catch(() => {
-      this.accountResult = { platform: id, ok: false, message: 'Could not start the login browser. Check the Python environment.' };
+      this.accountResult = { platform: id, ok: false, message: 'Could not start the login browser. Check the Python environment.', at: new Date().toISOString() };
     }).finally(() => { this.busy = null; });
     return { started: true };
   }

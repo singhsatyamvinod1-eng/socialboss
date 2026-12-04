@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Socialboss — Your social workspace</title>
   <script src="/app.js"></script>
-  <link rel="icon" href="/favicon.svg?v=mascot-motion-6" type="image/svg+xml"><link rel="stylesheet" href="/styles.css?v=studio-motion-6">
+  <link rel="icon" href="/favicon.svg?v=mascot-motion-6" type="image/svg+xml"><link rel="stylesheet" href="/styles.css?v=reply-schedule-7">
 </head>
 <body>
   <main id="dashboard-locked" class="main-content" hidden>
@@ -30,7 +30,7 @@
       <div class="sidebar-footer"><span class="connection-dot" id="connection-dot"></span><span id="connection-label">Connecting to server</span><small>v0.1</small></div>
     </aside>
     <main>
-      <header class="topbar"><div class="topbar-identity"><a class="brand-lockup" href="#overview" aria-label="Socialboss home"><img src="/favicon.svg?v=mascot-motion-6" alt="" width="40" height="40"><span class="brand-words"><strong>SOCIAL</strong><strong>BOSS<span class="brand-stop">.</span></strong></span><span class="brand-initial">SB</span></a><div class="breadcrumb">Workspace <span>/</span> <strong id="breadcrumb-view">Overview</strong></div></div><div class="topbar-right"><span class="today" id="today"></span><span class="avatar">S</span></div></header>
+      <header class="topbar"><div class="topbar-identity"><a class="brand-lockup" href="#overview" aria-label="Socialboss home"><img src="/favicon.svg?v=mascot-motion-6" alt="" width="40" height="40"><span class="brand-words"><strong>SOCIAL</strong><strong>BOSS<span class="brand-stop">.</span></strong></span><span class="brand-initial">SB</span></a><div class="breadcrumb">Workspace <span>/</span> <strong id="breadcrumb-view">Overview</strong></div></div><div class="topbar-right"><time class="today" id="today"></time><span class="avatar">S</span></div></header>
       <div class="main-content">
         <div id="offline-banner" class="notice danger" hidden>Dashboard server disconnected. Start Socialboss again to save or publish posts.</div>
         <div id="local-mode-banner" class="notice" hidden><strong>Offline mode is on.</strong> Drafts and saved data are available. Publishing and live account checks are paused. <a class="text-link" href="#accounts">Manage offline mode</a></div>
@@ -69,13 +69,24 @@
               <div class="detail-actions"><button type="button" class="button secondary" id="save-feed-settings"><span data-icon="check"></span>Save settings</button></div>
             </section>
             <section class="panel feed-panel feed-actions-panel">
-              <div class="panel-heading"><div><h2>Preview or reply</h2><p>Preview drafts before choosing to send.</p></div></div>
+              <div class="panel-heading"><div><h2>Replies &amp; schedule</h2><p>Preview replies or set a repeating schedule.</p></div></div>
               <div class="feed-run-actions"><button type="button" class="button primary" id="preview-feed"><span data-icon="eye"></span>Preview replies</button><button type="button" class="button secondary" id="start-feed"><span data-icon="comment"></span>Scroll &amp; reply</button><button type="button" class="button danger" id="stop-feed" hidden>Stop</button></div>
               <p class="field-hint">Scroll &amp; reply sends comments to Instagram.</p>
-              <div class="feed-automation"><label class="feed-auto-toggle"><input id="feed-auto-enabled" type="checkbox"> Automatic replies</label><p class="field-hint">Continue until 3 replies are confirmed, then wait 20 minutes. Use Save settings to apply changes.</p><p id="feed-auto-status" class="field-hint" role="status">Automatic replies are off.</p></div>
+              <form id="feed-schedule-form" class="feed-automation">
+                <div class="schedule-heading"><label class="feed-auto-toggle"><input id="feed-auto-enabled" type="checkbox"> Automatic replies</label><span id="feed-schedule-state" class="badge">Off</span></div>
+                <div class="feed-schedule-fields">
+                  <div class="field"><label for="feed-auto-count">Successful replies per cycle</label><input id="feed-auto-count" type="number" min="1" max="10" step="1" required value="3"></div>
+                  <div class="field"><label for="feed-auto-interval">Wait between cycles <span class="optional">minutes</span></label><input id="feed-auto-interval" type="number" min="1" max="1440" step="1" required value="20"></div>
+                </div>
+                <p class="field-hint" id="feed-schedule-summary">Reach 3 confirmed replies, wait 20 minutes, then repeat while Socialboss is online.</p>
+                <div class="feed-cycle-status"><div class="cycle-progress-heading"><span>Successful replies this cycle</span><strong id="feed-cycle-count">0 / 3</strong></div><progress id="feed-cycle-progress" max="3" value="0" aria-label="Successful replies this cycle"></progress><dl class="schedule-facts"><div><dt>Next run</dt><dd id="feed-next-run">Not scheduled</dd></div><div><dt>Last completed cycle</dt><dd id="feed-last-completed">No completed cycle yet</dd></div><div><dt>Cycles completed</dt><dd id="feed-completed-cycles">0</dd></div></dl></div>
+                <p id="feed-auto-status" class="field-hint" role="status">Automatic replies are off.</p>
+                <p id="feed-schedule-note" class="field-hint">Keep Socialboss running and Instagram connected.</p>
+                <div class="schedule-buttons"><button type="submit" class="button primary small" id="save-feed-schedule"><span data-icon="clock"></span>Save schedule</button><a class="text-link" id="review-feed-schedule" href="#history" hidden>Review pending reply</a><button type="button" class="button secondary small" id="resume-feed-schedule" hidden>Resume after review</button></div>
+              </form>
             </section>
+            <section class="panel feed-panel feed-results-panel"><div class="panel-heading"><div><h2>Latest run</h2><p id="feed-status" role="status" aria-live="polite">Connect Instagram in Accounts to begin.</p><div id="feed-run-times" class="activity-times"></div></div></div><div id="feed-results"></div></section>
           </div>
-          <section class="panel feed-panel feed-results-panel"><div class="panel-heading"><div><h2>Latest run</h2><p id="feed-status" role="status" aria-live="polite">Connect Instagram in Accounts to begin.</p></div></div><div id="feed-results"></div></section>
           <section id="offline-reply-panel" class="panel feed-panel" hidden>
             <div class="panel-heading"><div><h2>Draft a reply offline</h2><p>Paste an English comment and use Gemma on this device.</p></div></div>
             <form id="offline-reply-form">
@@ -92,7 +103,7 @@
           <section class="panel history-panel">
             <div class="panel-heading"><div><h2>Comment history</h2><p>Checks automatically on your first dashboard visit each day after 6:00 AM, India time.</p></div><div class="detail-actions"><button type="button" class="button primary small" id="check-comment-history">Check now</button><a class="button secondary small" href="/api/comment-history/export" download>Export history</a></div></div>
             <p id="comment-history-status" role="status" aria-live="polite">No checks yet.</p>
-            <p id="comment-history-changes" class="field-hint"></p>
+            <div id="comment-history-times" class="activity-times"></div><p id="comment-history-changes" class="field-hint"></p>
             <details class="context-details"><summary>About these numbers</summary><p class="field-hint">Unavailable counts appear as —. If a check fails, the last saved numbers are kept. Deleted comments stay in your history.</p></details>
             <div id="comment-history-list"></div>
           </section>

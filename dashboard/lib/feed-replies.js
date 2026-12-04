@@ -8,7 +8,6 @@ import { normalizeHashtags, matchingHashtags } from './hashtags.js';
 const defaultTone = 'Helpful, specific and curiosity-building. Invite a profile visit only when relevant.';
 const AUTO_INTERVAL_MINUTES = 20;
 const AUTO_REPLIES_PER_RUN = 3;
-const AUTO_INTERVAL_MS = AUTO_INTERVAL_MINUTES * 60 * 1000;
 const AUTO_RETRY_MS = 2 * 60 * 1000;
 const AUTO_SCAN_POSTS = 10;
 
@@ -23,19 +22,17 @@ export class FeedReplies {
     this.autoTicking = false;
     this.settings = { hashtags: [], nextTagIndex: 0, tone: defaultTone, profileContext: '', ownHandle: 'idsspl_official', replyGoal: 'profile_visits',
       minPostLikes: 100, minPostComments: 10,
-      autoEnabled: false, autoIntervalMinutes: AUTO_INTERVAL_MINUTES, autoNextAt: null,
-      autoLastAt: null, autoStatus: '', autoPaused: false,
+      autoEnabled: false, autoIntervalMinutes: AUTO_INTERVAL_MINUTES, autoRepliesPerCycle: AUTO_REPLIES_PER_RUN, autoNextAt: null,
+      autoLastAt: null, autoStatus: '', autoPaused: false, autoPauseReason: null,
+      autoBatchCompletedAt: null, autoLastCompletedAt: null, autoCompletedCycles: 0,
       autoBatchStartedAt: null, autoBatchConfirmed: 0, autoBatchRunId: null, autoBatchRecorded: 0 };
   }
   async initialize() {
     try { this.settings = { ...this.settings, ...JSON.parse(await fs.readFile(path.join(this.folder, 'settings.json'), 'utf8')) }; }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
-    if (this.settings.autoEnabled && this.settings.autoIntervalMinutes !== AUTO_INTERVAL_MINUTES) {
-      const lastAt = Date.parse(this.settings.autoLastAt || '');
-      this.settings.autoIntervalMinutes = AUTO_INTERVAL_MINUTES;
-      this.settings.autoNextAt = new Date(Number.isFinite(lastAt) ? lastAt + AUTO_INTERVAL_MS : Date.now()).toISOString();
-      await writeJson(path.join(this.folder, 'settings.json'), this.settings);
-    }
+    // Older settings did not store a reply target. Preserve any valid saved interval.
+    if (!Number.isInteger(this.settings.autoRepliesPerCycle) || this.settings.autoRepliesPerCycle < 1 || this.settings.autoRepliesPerCycle > 10) this.settings.autoRepliesPerCycle = AUTO_REPLIES_PER_RUN;
+    if (!Number.isInteger(this.settings.autoIntervalMinutes) || this.settings.autoIntervalMinutes < 1 || this.settings.autoIntervalMinutes > 1440) this.settings.autoIntervalMinutes = AUTO_INTERVAL_MINUTES;
     try { this.current = JSON.parse(await fs.readFile(path.join(this.folder, 'last-run.json'), 'utf8')); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     if (this.current?.status === 'running') {
@@ -48,9 +45,12 @@ export class FeedReplies {
     }
     if (this.settings.autoBatchRunId === this.current?.id) {
       this.recordAutoConfirmations();
-      if (this.current.status === 'needs_attention' || this.current.items.some(item => item.status === 'pending')) {
+      if (['needs_attention', 'interrupted', 'stopped'].includes(this.current.status) || this.current.items.some(item => item.status === 'pending')) {
         this.settings.autoPaused = true;
+        this.settings.autoPauseReason = ['interrupted', 'stopped'].includes(this.current.status) ? this.current.status : 'needs_attention';
       }
+      const finished = Date.parse(this.current.finishedAt || '');
+      this.completeAutoCycle(Number.isFinite(finished) ? finished : Date.now());
       await writeJson(path.join(this.folder, 'settings.json'), this.settings);
     }
   }
@@ -59,9 +59,17 @@ export class FeedReplies {
     if (this.settings.autoBatchRunId !== this.current?.id) return;
     const confirmed = this.current.items.filter(item => item.status === 'confirmed').length;
     const recorded = Number(this.settings.autoBatchRecorded) || 0;
-    this.settings.autoBatchConfirmed = Math.min(AUTO_REPLIES_PER_RUN,
-      (Number(this.settings.autoBatchConfirmed) || 0) + Math.max(0, confirmed - recorded));
+    this.settings.autoBatchConfirmed = (Number(this.settings.autoBatchConfirmed) || 0) + Math.max(0, confirmed - recorded);
     this.settings.autoBatchRecorded = confirmed;
+  }
+  completeAutoCycle(now = Date.now()) {
+    if (!this.settings.autoBatchStartedAt || this.settings.autoBatchCompletedAt ||
+        this.settings.autoBatchConfirmed < this.settings.autoRepliesPerCycle) return false;
+    this.settings.autoBatchCompletedAt = new Date(now).toISOString();
+    this.settings.autoLastCompletedAt = this.settings.autoBatchCompletedAt;
+    this.settings.autoCompletedCycles = (Number(this.settings.autoCompletedCycles) || 0) + 1;
+    if (this.settings.autoEnabled) this.settings.autoNextAt = new Date(now + this.settings.autoIntervalMinutes * 60_000).toISOString();
+    return true;
   }
   startAuto() {
     if (this.autoTimer) return;
@@ -79,22 +87,21 @@ export class FeedReplies {
         (this.settings.autoNextAt && Date.parse(this.settings.autoNextAt) > now)) return;
     this.autoTicking = true;
     try {
-      if (!this.settings.autoBatchStartedAt || this.settings.autoBatchConfirmed >= AUTO_REPLIES_PER_RUN) {
+      if (!this.settings.autoBatchStartedAt || this.settings.autoBatchCompletedAt) {
         this.settings.autoBatchStartedAt = new Date(now).toISOString();
+        this.settings.autoBatchCompletedAt = null;
         this.settings.autoBatchConfirmed = 0;
         this.settings.autoBatchRunId = null;
         this.settings.autoBatchRecorded = 0;
       }
       this.settings.autoLastAt = new Date(now).toISOString();
       this.settings.autoNextAt = new Date(now + AUTO_RETRY_MS).toISOString();
-      this.settings.autoStatus = `Checking eligible English comments… ${this.settings.autoBatchConfirmed}/${AUTO_REPLIES_PER_RUN} confirmed.`;
+      const target = this.settings.autoRepliesPerCycle;
+      this.settings.autoStatus = `Checking eligible English comments… ${this.settings.autoBatchConfirmed}/${target} confirmed.`;
       await writeJson(path.join(this.folder, 'settings.json'), this.settings);
       try {
-        await this.start({ mode: 'send', maxPosts: AUTO_REPLIES_PER_RUN - this.settings.autoBatchConfirmed, hashtags: this.settings.hashtags,
+        await this.start({ mode: 'send', maxPosts: target - this.settings.autoBatchConfirmed, hashtags: this.settings.hashtags,
           tone: this.settings.tone, profileContext: this.settings.profileContext }, { automatic: true });
-        this.settings.autoBatchRunId = this.current.id;
-        this.settings.autoBatchRecorded = 0;
-        await writeJson(path.join(this.folder, 'settings.json'), this.settings);
         await this.task;
         if (this.current?.status === 'needs_attention' && this.history) {
           const uncertain = this.current.items.find(item => item.status === 'needs_attention' && item.post && item.target);
@@ -107,12 +114,14 @@ export class FeedReplies {
         }
         this.recordAutoConfirmations();
         const total = this.settings.autoBatchConfirmed;
-        this.settings.autoStatus = `${total}/${AUTO_REPLIES_PER_RUN} confirmed. ${this.current?.message || 'Check finished.'}`;
+        this.settings.autoStatus = `${total}/${target} confirmed. ${this.current?.message || 'Check finished.'}`;
         this.settings.autoPaused = ['needs_attention', 'interrupted', 'stopped'].includes(this.current?.status);
-        this.settings.autoNextAt = new Date(Math.max(now, Date.now()) +
-          (total >= AUTO_REPLIES_PER_RUN ? AUTO_INTERVAL_MS : AUTO_RETRY_MS)).toISOString();
+        this.settings.autoPauseReason = this.settings.autoPaused ? this.current.status : null;
+        const finished = Math.max(now, Date.now());
+        this.completeAutoCycle(finished);
+        if (!this.settings.autoBatchCompletedAt) this.settings.autoNextAt = new Date(finished + AUTO_RETRY_MS).toISOString();
       } catch (error) {
-        this.settings.autoStatus = `${this.settings.autoBatchConfirmed}/${AUTO_REPLIES_PER_RUN} confirmed. ${error.message || 'Automatic check failed.'}`;
+        this.settings.autoStatus = `${this.settings.autoBatchConfirmed}/${target} confirmed. ${error.message || 'Automatic check failed.'}`;
         this.settings.autoNextAt = new Date(Math.max(now, Date.now()) + AUTO_RETRY_MS).toISOString();
       }
       await writeJson(path.join(this.folder, 'settings.json'), this.settings);
@@ -134,33 +143,44 @@ export class FeedReplies {
     }
     const autoEnabled = options.autoEnabled ?? this.settings.autoEnabled ?? false;
     if (typeof autoEnabled !== 'boolean') throw new AppError('Choose whether automatic replies are on or off.');
+    if (options.resumeAuto !== undefined && typeof options.resumeAuto !== 'boolean') throw new AppError('Choose whether to resume automatic replies.');
+    if (options.resumeAuto && !autoEnabled) throw new AppError('Turn on automatic replies before resuming.');
+    const autoRepliesPerCycle = options.autoRepliesPerCycle !== undefined ? options.autoRepliesPerCycle : this.settings.autoRepliesPerCycle ?? AUTO_REPLIES_PER_RUN;
+    const autoIntervalMinutes = options.autoIntervalMinutes !== undefined ? options.autoIntervalMinutes : this.settings.autoIntervalMinutes ?? AUTO_INTERVAL_MINUTES;
+    if (!Number.isInteger(autoRepliesPerCycle) || autoRepliesPerCycle < 1 || autoRepliesPerCycle > 10) throw new AppError('Choose between 1 and 10 successful replies per cycle.');
+    if (!Number.isInteger(autoIntervalMinutes) || autoIntervalMinutes < 1 || autoIntervalMinutes > 1440) throw new AppError('Choose a wait time between 1 and 1,440 minutes.');
+    const autoPaused = !options.resumeAuto && autoEnabled && Boolean(this.settings.autoEnabled) && Boolean(this.settings.autoPaused);
     const sameTags = JSON.stringify(hashtags) === JSON.stringify(this.settings.hashtags);
     const changed = !sameTags || tone.trim() !== this.settings.tone || profileContext.trim() !== this.settings.profileContext || ownHandle !== this.settings.ownHandle ||
       this.settings.replyGoal !== 'profile_visits' || autoEnabled !== Boolean(this.settings.autoEnabled) ||
+      Boolean(options.resumeAuto && this.settings.autoPaused) ||
+      autoRepliesPerCycle !== this.settings.autoRepliesPerCycle || autoIntervalMinutes !== this.settings.autoIntervalMinutes ||
       minPostLikes !== this.settings.minPostLikes || minPostComments !== this.settings.minPostComments;
     return { ...this.settings, hashtags, tone: tone.trim(), profileContext: profileContext.trim(), ownHandle,
       minPostLikes, minPostComments, replyGoal: 'profile_visits',
       nextTagIndex: sameTags ? this.settings.nextTagIndex || 0 : 0,
-      autoEnabled, autoIntervalMinutes: AUTO_INTERVAL_MINUTES,
-      autoNextAt: autoEnabled ? this.settings.autoEnabled ? this.settings.autoNextAt : new Date().toISOString() : null,
-      autoPaused: autoEnabled && Boolean(this.settings.autoEnabled) ? Boolean(this.settings.autoPaused) : false,
-      autoStatus: autoEnabled && Boolean(this.settings.autoEnabled) ? this.settings.autoStatus || '' : '',
-      autoBatchStartedAt: autoEnabled && this.settings.autoEnabled ? this.settings.autoBatchStartedAt : null,
-      autoBatchConfirmed: autoEnabled && this.settings.autoEnabled ? this.settings.autoBatchConfirmed || 0 : 0,
-      autoBatchRunId: autoEnabled && this.settings.autoEnabled ? this.settings.autoBatchRunId : null,
-      autoBatchRecorded: autoEnabled && this.settings.autoEnabled ? this.settings.autoBatchRecorded || 0 : 0,
+      autoEnabled, autoIntervalMinutes, autoRepliesPerCycle,
+      autoNextAt: autoEnabled ? options.resumeAuto || !this.settings.autoEnabled ? new Date().toISOString() : this.settings.autoNextAt : null,
+      autoPaused, autoPauseReason: autoPaused ? this.settings.autoPauseReason || null : null,
+      autoStatus: options.resumeAuto ? 'Resumed after review. Previous reply attempts remain reserved.' : autoEnabled && Boolean(this.settings.autoEnabled) ? this.settings.autoStatus || '' : '',
       updatedAt: changed ? new Date().toISOString() : this.settings.updatedAt };
   }
   async configure(value, options = {}) {
-    if (this.task || this.automation.busy?.type === 'feed-replies') throw new AppError('Stop the current hashtag run before changing targets.', 409);
+    if (this.task || this.autoTicking || this.automation.busy?.type === 'feed-replies') throw new AppError('Stop the current hashtag run before changing targets.', 409);
     const settings = this.settingsFor(value, options);
-    if (JSON.stringify(settings) !== JSON.stringify(this.settings)) {
-      await writeJson(path.join(this.folder, 'settings.json'), settings);
-      this.settings = settings;
-    }
+    const previous = this.settings;
+    this.settings = settings;
+    try {
+      this.completeAutoCycle();
+      if (settings.autoEnabled && settings.autoBatchCompletedAt &&
+          (!previous.autoEnabled || options.resumeAuto || settings.autoIntervalMinutes !== previous.autoIntervalMinutes)) {
+        settings.autoNextAt = new Date(Math.max(Date.now(), Date.parse(settings.autoBatchCompletedAt) + settings.autoIntervalMinutes * 60_000)).toISOString();
+      }
+      if (JSON.stringify(settings) !== JSON.stringify(previous)) await writeJson(path.join(this.folder, 'settings.json'), settings);
+    } catch (error) { this.settings = previous; throw error; }
     return this.settings;
   }
-  async save() { await writeJson(path.join(this.folder, 'last-run.json'), this.current); }
+  async save() { this.current.updatedAt = new Date().toISOString(); await writeJson(path.join(this.folder, 'last-run.json'), this.current); }
   async start(body, { automatic = false } = {}) {
     if (this.automation.busy || this.task) throw new AppError('Wait for the current browser task to finish.', 409);
     if (!['preview', 'send'].includes(body.mode)) throw new AppError('Choose preview or send.');
@@ -183,6 +203,11 @@ export class FeedReplies {
         searchHashtags,
         tone, profileContext, replyGoal, model: this.model.model, startedAt: new Date().toISOString(), stopRequested: false,
         message: `Browsing ${hashtags.map(tag => '#' + tag).join(', ')} and reading comments…`, items: [] };
+      if (automatic) {
+        this.settings.autoBatchRunId = this.current.id;
+        this.settings.autoBatchRecorded = 0;
+        await writeJson(path.join(this.folder, 'settings.json'), this.settings);
+      }
       await this.save();
       this.task = this.run().catch(async error => {
         this.current.status = 'failed';
@@ -228,30 +253,41 @@ export class FeedReplies {
       item.post && item.target && this.receiptKey(item.post, item.target) === key);
     if (!record) return false;
     record.status = 'confirmed'; record.sentComment = entry.reference;
+    record.confirmedAt = record.updatedAt = new Date().toISOString();
     record.message = 'Comment located on Instagram after submission.';
     await writeJson(path.join(this.folder, 'receipts', `${key}.json`),
       { ...record, runId: this.current.id, model: this.current.model || this.model.model });
     if (!this.current.items.some(item => item.status === 'needs_attention')) {
       this.current.status = 'completed';
       this.current.message = 'Reply confirmed on Instagram after a second check.';
-      if (this.settings.autoPaused) {
+      if (this.settings.autoPaused && this.settings.autoBatchRunId === this.current.id) {
         this.settings.autoPaused = false;
+        this.settings.autoPauseReason = null;
         this.settings.autoStatus = this.current.message;
-        await writeJson(path.join(this.folder, 'settings.json'), this.settings);
       }
     }
+    this.recordAutoConfirmations();
+    this.completeAutoCycle();
+    await writeJson(path.join(this.folder, 'settings.json'), this.settings);
     await this.save();
     return true;
   }
   async submitRecord(record, hashtags, key, source = 'feed', run = this.current, saveRun = () => this.save()) {
     const receiptFile = path.join(this.folder, 'receipts', `${key}.json`);
     const persist = async () => {
+      record.updatedAt = new Date().toISOString();
       const saved = { ...record, runId: run.id, model: run.model || this.model.model };
       await writeJson(receiptFile, saved);
       await this.history?.record(key, saved, { source });
       await saveRun();
+      if (run === this.current && this.settings.autoBatchRunId === run.id) {
+        this.recordAutoConfirmations();
+        this.settings.autoStatus = `${this.settings.autoBatchConfirmed}/${this.settings.autoRepliesPerCycle} confirmed. ${record.message || ''}`;
+        await writeJson(path.join(this.folder, 'settings.json'), this.settings);
+      }
     };
     record.status = 'pending'; record.message = 'Reply reserved.';
+    record.submittedAt = new Date().toISOString();
     await persist();
     let outcome;
     try {
@@ -262,6 +298,7 @@ export class FeedReplies {
     record.status = ['confirmed', 'failed_before_submit'].includes(outcome.status) ? outcome.status : 'needs_attention';
     record.message = outcome.message;
     record.sentComment = outcome.sentComment || null;
+    if (record.status === 'confirmed') record.confirmedAt = new Date().toISOString();
     await persist();
     return { ...outcome, status: record.status };
   }
@@ -324,7 +361,7 @@ export class FeedReplies {
       for (const item of scan.items || []) {
         if (this.current.stopRequested || count >= this.current.maxPosts) break;
         const { images = [], ...context } = item;
-        const record = { ...context, status: 'skipped', message: item.message || 'No unique visible comment to reply to.' };
+        const record = { ...context, createdAt: new Date().toISOString(), status: 'skipped', message: item.message || 'No unique visible comment to reply to.' };
         this.current.items.push(record);
         await this.save();
         record.matchedHashtags = matchingHashtags(item.post?.text, hashtags);

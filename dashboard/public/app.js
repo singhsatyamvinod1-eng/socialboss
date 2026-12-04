@@ -187,7 +187,15 @@
       } catch (error) { toast(error.message, true); }
     });
     function formatDate(value, time = false, timezone = zone) {
-      return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', ...(time ? { hour: 'numeric', minute: '2-digit' } : {}), timeZone: timezone }).format(new Date(value));
+      const date = new Date(value);
+      if (!value || !Number.isFinite(date.getTime())) return 'Not recorded';
+      const options = { year: 'numeric', month: 'short', day: 'numeric', ...(time ? { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' } : {}), timeZone: timezone || zone };
+      try { return new Intl.DateTimeFormat(undefined, options).format(date); }
+      catch { return new Intl.DateTimeFormat(undefined, { ...options, timeZone: zone }).format(date); }
+    }
+    function activityTime(value, label, timezone = zone) {
+      if (!value || !Number.isFinite(new Date(value).getTime())) return '';
+      return `<time datetime="${escape(value)}">${escape(label)} ${escape(formatDate(value, true, timezone))}</time>`;
     }
     function localDate(date = new Date()) {
       return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -235,10 +243,12 @@
         : label;
     }
     function postRow(post) {
-      const when = post.publishedAt || post.scheduledAt || post.createdAt;
+      const [timeLabel, when] = post.publishedAt ? ['Published', post.publishedAt]
+        : post.status === 'scheduled' && post.scheduledAt ? ['Scheduled', post.scheduledAt]
+        : post.updatedAt && post.updatedAt !== post.createdAt ? ['Updated', post.updatedAt] : ['Created', post.createdAt];
       return `<article class="post-row" data-post="${escape(post.id)}">
         ${post.media.length ? mediaPreview(post.media[0], { className: 'post-thumb' }) : `<span class="post-thumb text-thumb">${icon('layers')}</span>`}
-        <div class="post-summary"><p class="post-excerpt">${escape(post.text || (post.placement === 'story' ? 'Media story' : 'Video post'))}</p><div class="post-meta">${postPlatform(post)}${post.placement === 'story' ? '<span>· Story</span>' : ''}<span>·</span><time datetime="${escape(when)}">${escape(formatDate(when, Boolean(post.scheduledAt) && post.status !== 'published', post.timezone))}</time>${post.media.length > 1 ? `<span>· ${post.media.length} images</span>` : ''}</div></div>
+        <div class="post-summary"><p class="post-excerpt">${escape(post.text || (post.placement === 'story' ? 'Media story' : 'Video post'))}</p><div class="post-meta">${postPlatform(post)}${post.placement === 'story' ? '<span>· Story</span>' : ''}<span>·</span>${activityTime(when, timeLabel, post.timezone)}${post.media.length > 1 ? `<span>· ${post.media.length} images</span>` : ''}</div></div>
         <div class="post-actions">${statusBadge(post.status)}${hasPostLink(post) || canRecoverPostLink(post) ? `<button class="button secondary small" type="button" data-details="${escape(post.id)}">Comments</button>` : ''}<button class="icon-button delete-post-button" type="button" data-delete-post="${escape(post.id)}" aria-label="Delete saved post" title="Delete saved post" ${deletable(post) ? '' : 'disabled'}>${icon('trash')}</button><button class="icon-button" type="button" data-details="${escape(post.id)}" aria-label="View post details" title="View post details">${icon('eye')}</button></div></article>`;
     }
     function accountStatus(account) {
@@ -345,7 +355,7 @@
       $('#stats').innerHTML = counts.map(([label, count, caption, glyph]) => `<div class="stat-card"><div class="stat-icon">${icon(glyph)}</div><div class="stat-main"><p class="stat-label">${label}</p><p class="stat-number">${String(count).padStart(2, '0')}</p><p class="stat-caption">${caption}</p></div><span class="stat-arrow">↗</span></div>`).join('');
       const upcoming = state.posts.filter(post => ['scheduled', 'queued', 'publishing'].includes(post.status))
         .sort((a, b) => Date.parse(a.scheduledAt || a.createdAt) - Date.parse(b.scheduledAt || b.createdAt)).slice(0, 3);
-      $('#upcoming-posts').innerHTML = upcoming.length ? upcoming.map(post => `<button type="button" class="upcoming-row" data-details="${escape(post.id)}">${badge(post.platform)}<span><strong>${escape((post.text || 'Media story').slice(0, 65))}</strong><small>${escape(post.status === 'scheduled' ? formatDate(post.scheduledAt, true, post.timezone) : statusNames[post.status])}</small></span>${icon('eye')}</button>`).join('') : '<p class="compact-empty">No posts scheduled yet. Pick a date when you create your next post.</p>';
+      $('#upcoming-posts').innerHTML = upcoming.length ? upcoming.map(post => `<button type="button" class="upcoming-row" data-details="${escape(post.id)}">${badge(post.platform)}<span><strong>${escape((post.text || 'Media story').slice(0, 65))}</strong><small>${escape(post.status === 'scheduled' ? 'Scheduled' : statusNames[post.status])} · ${escape(formatDate(post.scheduledAt || post.updatedAt || post.createdAt, true, post.timezone))}</small></span>${icon('eye')}</button>`).join('') : '<p class="compact-empty">No posts scheduled yet. Pick a date when you create your next post.</p>';
       const feedSchedule = state.feedSettings || {}, metricSchedule = state.analytics?.autoSync || {};
       const nextCheck = (enabled, paused, next) => !enabled ? 'Off' : paused ? 'Paused — check details' : next ? `Next: ${formatDate(next, true)}` : 'Waiting for the next check';
       $('#automation-summary').innerHTML = `<a href="#feed" class="automation-row"><span>Feed replies</span><strong>${escape(nextCheck(feedSchedule.autoEnabled, state.offline || feedSchedule.autoPaused, feedSchedule.autoNextAt))}</strong></a><a href="#analytics" class="automation-row"><span>Analytics</span><strong>${escape(nextCheck(metricSchedule.enabled, state.offline, metricSchedule.nextAt))}</strong></a>`;
@@ -356,7 +366,7 @@
       $('#accounts-grid').innerHTML = accounts.map(accountCard).join('');
       $('#account-result').hidden = !state.accountResult;
       if (state.accountResult) {
-        $('#account-result').textContent = state.accountResult.message;
+        $('#account-result').innerHTML = `<span>${escape(state.accountResult.message)}</span><div class="activity-times">${activityTime(state.accountResult.at, 'Updated')}</div>`;
         $('#account-result').classList.toggle('danger', !state.accountResult.ok);
       }
       $('#storage-root').textContent = state.storageRoot || '';
@@ -498,7 +508,7 @@
           : sync.status === 'failed' ? 'Sync stopped before finishing. Previously saved measurements are still available.'
           : sync.measured ? `Sync complete: read metrics for ${sync.measured} of ${sync.checked} posts.${detail}${browserLimit}`
           : `No metrics could be read from ${sync.checked} posts. Check the saved logins or import account reports.${detail}${browserLimit}`;
-        if (progress.textContent !== message) progress.textContent = message;
+        progress.innerHTML = `${escape(message)}<span class="activity-times">${activityTime(sync.startedAt, 'Started')}${activityTime(sync.finishedAt, 'Finished')}</span>`;
       }
       if (currentView !== 'analytics') return;
       if (!state.features?.analytics) { $('#analytics-status').textContent = 'Restart Socialboss to enable analytics.'; return; }
@@ -569,7 +579,7 @@
         const values = [['Impressions', post.impressions], ['Views', post.views], ['Clicks', post.clicks],
           ['Likes', post.likes], ['Reactions', post.reactions], ['Comments', post.comments],
           ['Members reached', post.membersReached]].filter(([,value]) => value !== null && value !== undefined);
-        return `<article class="analytics-update"><div class="analytics-update-heading"><div class="analytics-update-title">${badge(post.platform)}<a class="text-link" href="${escape(post.postUrl)}" target="_blank" rel="noopener noreferrer">${escape((post.text || 'View post').slice(0, 100))}</a></div><span>${escape(post.publishedAt ? formatDate(post.publishedAt, true, data.timezone) : 'Date unavailable')}</span></div><p class="analytics-update-period">${escape(post.source)}</p><div class="analytics-update-metrics">${values.map(([label, value]) => `<span>${escape(label)}: <strong>${escape(analyticsCount(value))}</strong></span>`).join('')}</div></article>`;
+        return `<article class="analytics-update"><div class="analytics-update-heading"><div class="analytics-update-title">${badge(post.platform)}<a class="text-link" href="${escape(post.postUrl)}" target="_blank" rel="noopener noreferrer">${escape((post.text || 'View post').slice(0, 100))}</a></div><div class="activity-times">${activityTime(post.publishedAt, 'Published', data.timezone)}${activityTime(post.recordedAt, 'Measured', data.timezone)}</div></div><p class="analytics-update-period">${escape(post.source)}</p><div class="analytics-update-metrics">${values.map(([label, value]) => `<span>${escape(label)}: <strong>${escape(analyticsCount(value))}</strong></span>`).join('')}</div></article>`;
       });
       $('#analytics-recent-updates').innerHTML = pagedList(data.recentUpdates || [], 'analyticsUpdates', 6, update => {
         const reportingPeriod = update.from ? `${update.from} to ${update.to}` : `All time, through ${update.to}`;
@@ -634,7 +644,9 @@
       loadedFeedHashtags = true;
       try { localStorage.setItem(feedHashtagKey, $('#feed-hashtags').value); } catch { /* Still usable without storage. */ }
     });
-    $('#feed-auto-enabled').addEventListener('change', () => { autoScheduleDirty = true; });
+    for (const selector of ['#feed-auto-enabled', '#feed-auto-count', '#feed-auto-interval']) {
+      $(selector).addEventListener('input', () => { autoScheduleDirty = true; renderFeed(); });
+    }
     function renderFeed() {
       const run = state.feedReplies;
       const settingsVersion = state.feedSettings?.updatedAt;
@@ -654,12 +666,43 @@
       }
       const running = run?.status === 'running';
       const schedule = state.feedSettings || {};
-      if (!autoScheduleDirty) $('#feed-auto-enabled').checked = Boolean(schedule.autoEnabled);
+      if (!autoScheduleDirty) {
+        $('#feed-auto-enabled').checked = Boolean(schedule.autoEnabled);
+        $('#feed-auto-count').value = schedule.autoRepliesPerCycle ?? 3;
+        $('#feed-auto-interval').value = schedule.autoIntervalMinutes ?? 20;
+      }
+      const target = schedule.autoRepliesPerCycle || 3;
+      const confirmed = Math.max(0, Number(schedule.autoBatchConfirmed) || 0);
+      const connected = state.accounts.some(item => item.id === 'instagram' && item.session === 'saved');
+      const pauseReason = schedule.autoPauseReason || run?.status;
+      const needsReview = schedule.autoPaused && pauseReason !== 'stopped';
+      const scheduleState = !schedule.autoEnabled ? 'Off' : schedule.autoPaused ? needsReview ? 'Needs review' : 'Paused' : state.offline ? 'Offline'
+        : !connected ? 'Connect Instagram' : running ? run.autoBatch ? 'Replying' : 'Manual run active' : state.worker ? 'Browser busy' : 'Scheduled';
+      $('#feed-schedule-state').textContent = scheduleState;
+      $('#feed-schedule-state').className = `badge ${schedule.autoPaused ? 'needs_attention' : schedule.autoEnabled ? 'published' : 'draft'}`;
+      $('#feed-cycle-count').textContent = `${confirmed} / ${target}`;
+      $('#feed-cycle-progress').max = target;
+      $('#feed-cycle-progress').value = Math.min(confirmed, target);
+      $('#feed-completed-cycles').textContent = schedule.autoCompletedCycles || 0;
+      $('#feed-last-completed').innerHTML = activityTime(schedule.autoLastCompletedAt, '') || 'No completed cycle yet';
+      $('#feed-next-run').innerHTML = !schedule.autoEnabled ? 'Not scheduled' : schedule.autoPaused ? needsReview ? 'After review' : 'When resumed'
+        : state.offline ? 'When back online' : !connected ? 'After connecting Instagram' : running && run.autoBatch ? 'In progress'
+        : schedule.autoNextAt && Date.parse(schedule.autoNextAt) > Date.now() ? activityTime(schedule.autoNextAt, '') : 'When the browser is available';
+      const plannedCount = Number($('#feed-auto-count').value) || target;
+      const plannedInterval = Number($('#feed-auto-interval').value) || 20;
+      $('#feed-schedule-summary').textContent = `Reach ${plannedCount} confirmed ${plannedCount === 1 ? 'reply' : 'replies'}, wait ${plannedInterval} ${plannedInterval === 1 ? 'minute' : 'minutes'}, then repeat while Socialboss is online.`;
       $('#feed-auto-status').textContent = !schedule.autoEnabled ? 'Automatic replies are off.'
-        : schedule.autoPaused ? `Paused after a reply needs attention. ${schedule.autoStatus || 'Check Instagram before resuming.'} Turn this off and save, then turn it on to resume.`
-        : state.offline ? 'Paused while Socialboss is offline.'
-        : schedule.autoNextAt ? `Next check: ${formatDate(schedule.autoNextAt, true)}. ${schedule.autoStatus || 'Continuing until three eligible replies are confirmed.'}`
-          : 'Checking for an eligible English comment soon.';
+        : schedule.autoPaused ? needsReview ? 'A reply needs review. Check Comment history before resuming; previously submitted replies will be skipped.' : 'You stopped this cycle. Resume when ready; successful replies are saved.'
+        : state.offline ? 'Paused while Socialboss is offline. Progress is saved.'
+        : !connected ? 'Connect Instagram in Accounts. Your schedule and progress are saved.'
+        : schedule.autoStatus || 'Only confirmed replies count. Socialboss checks again if no suitable comment is found.';
+      $('#feed-schedule-note').textContent = running ? 'Stop the current run before editing this schedule.'
+        : autoScheduleDirty ? 'Unsaved changes. Save to apply this schedule.' : 'Keep Socialboss running and Instagram connected.';
+      $('#review-feed-schedule').hidden = !needsReview;
+      $('#resume-feed-schedule').hidden = !schedule.autoPaused;
+      $('#resume-feed-schedule').textContent = needsReview ? 'Resume after review' : 'Resume schedule';
+      $('#resume-feed-schedule').disabled = running || startingFeed || savingFeedSettings || Boolean(state.worker) || state.offline || !connected || !$('#feed-auto-enabled').checked;
+      $('#feed-run-times').innerHTML = activityTime(run?.startedAt, 'Started') + activityTime(run?.finishedAt, 'Finished');
       const available = !state.offline && state.features?.feedReplies && state.accounts.some(item => item.id === 'instagram' && item.session === 'saved');
       $('#offline-reply-panel').hidden = !state.offline;
       $('#preview-feed').disabled = startingFeed || savingFeedSettings || Boolean(state.worker) || !available;
@@ -675,6 +718,9 @@
       $('#feed-profile-context').disabled = startingFeed || savingFeedSettings || running;
       $('#feed-own-handle').disabled = startingFeed || savingFeedSettings || running;
       $('#feed-auto-enabled').disabled = startingFeed || savingFeedSettings || running;
+      $('#feed-auto-count').disabled = startingFeed || savingFeedSettings || running;
+      $('#feed-auto-interval').disabled = startingFeed || savingFeedSettings || running;
+      $('#save-feed-schedule').disabled = startingFeed || savingFeedSettings || running || !state.features?.feedReplies;
       $('#feed-status').textContent = state.offline ? 'Live Instagram browsing and replies are paused in offline mode.'
         : run?.message || (!state.features?.feedReplies ? 'Restart Socialboss to enable feed replies.' : available ? 'Ready. Preview replies or start browsing and replying.' : 'Connect Instagram in Accounts before browsing the feed.');
       const safeInstagramLink = value => {
@@ -683,6 +729,7 @@
       const scanSummary = Number.isInteger(run?.scannedPosts) ? `<p class="field-hint">Posts checked: ${escape(run.scannedPosts)} · Exact hashtag matches: ${escape(run.matchingPosts)} · Matching posts with comments: ${escape(run.commentPosts)}</p>` : '';
       const resultMarkup = scanSummary + (run?.searchNotes || []).map(note => `<p class="field-hint">${escape(note)}</p>`).join('') + pagedList(run?.items || [], 'feed', 5, item => `<article class="comment-card feed-result">
         <div class="engagement-heading"><strong>${escape(item.target?.author || 'No loaded comment')}</strong><span class="badge">${escape(item.status)}</span></div>
+        <div class="activity-times">${item.confirmedAt ? activityTime(item.confirmedAt, 'Reply confirmed') : item.updatedAt ? activityTime(item.updatedAt, 'Updated') : item.createdAt ? activityTime(item.createdAt, 'Checked') : activityTime(run?.startedAt, 'Run started')}</div>
         ${!state.offline && safeInstagramLink(item.post?.postUrl) ? `<a class="text-link" href="${escape(item.post.postUrl)}" target="_blank" rel="noopener noreferrer">View Instagram post ↗</a>` : ''}
         ${item.post?.text ? `<details class="context-details"><summary>Read post caption</summary><p class="field-hint">${escape(item.post.text)}</p></details>` : ''}
         ${item.matchedHashtags?.length ? `<p class="field-hint">Matching hashtags: ${item.matchedHashtags.map(tag => '#' + escape(tag)).join(', ')}</p>` : ''}
@@ -728,20 +775,28 @@
       finally { startingFeed = false; renderFeed(); }
     }
     $('#preview-feed').addEventListener('click', () => { void startFeed('preview'); });
-    $('#save-feed-settings').addEventListener('click', async () => {
+    async function saveFeedSettings(resumeAuto = false) {
       if (savingFeedSettings || startingFeed) return;
+      if (!$('#feed-schedule-form').reportValidity()) return;
+      if (!$('#feed-hashtags').value.trim()) { toast('Enter at least one hashtag before saving.', true); $('#feed-hashtags').focus(); return; }
       savingFeedSettings = true; renderFeed();
       try {
         state.feedSettings = await api('/api/feed-replies/settings', 'POST', {
           hashtags: $('#feed-hashtags').value, tone: $('#feed-tone').value.trim(), profileContext: $('#feed-profile-context').value.trim(), ownHandle: $('#feed-own-handle').value.trim(),
           minPostLikes: Number($('#feed-min-likes').value), minPostComments: Number($('#feed-min-comments').value),
           autoEnabled: $('#feed-auto-enabled').checked,
+          autoRepliesPerCycle: Number($('#feed-auto-count').value),
+          autoIntervalMinutes: Number($('#feed-auto-interval').value),
+          ...(resumeAuto ? { resumeAuto: true } : {}),
         });
         autoScheduleDirty = false;
-        renderFeed(); toast(state.feedSettings.autoEnabled ? 'Saved. Socialboss will keep checking until three replies are confirmed.' : 'Feed settings saved. Automatic replies are off.');
+        renderFeed(); toast(state.feedSettings.autoEnabled ? `Schedule saved: ${state.feedSettings.autoRepliesPerCycle || 3} successful replies, then ${state.feedSettings.autoIntervalMinutes || 20} minutes between cycles.` : 'Feed settings saved. Automatic replies are off.');
       } catch (error) { toast(error.message, true); }
       finally { savingFeedSettings = false; renderFeed(); }
-    });
+    }
+    $('#save-feed-settings').addEventListener('click', () => { void saveFeedSettings(); });
+    $('#feed-schedule-form').addEventListener('submit', event => { event.preventDefault(); void saveFeedSettings(); });
+    $('#resume-feed-schedule').addEventListener('click', () => { void saveFeedSettings(true); });
     $('#start-feed').addEventListener('click', () => { void startFeed('send'); });
     $('#stop-feed').addEventListener('click', async () => {
       try { state.feedReplies = await api('/api/feed-replies/stop', 'POST', {}); renderFeed(); }
@@ -791,6 +846,7 @@
       $('#check-comment-history').disabled = state.offline || !state.features?.commentHistory || Boolean(state.worker) || checkingHistory || history?.check?.status === 'running' || !entries.some(entry => !entry.deletedAt && ['pending', 'confirmed', 'needs_attention'].includes(entry.status));
       $('#comment-history-status').textContent = state.offline ? 'Showing saved history. Instagram checks are paused.'
         : !state.features?.commentHistory ? 'Restart Socialboss to enable comment history.' : history?.check?.message || 'Open the dashboard after 6:00 AM for the daily check, or choose Check now.';
+      $('#comment-history-times').innerHTML = activityTime(history?.check?.startedAt, 'Check started') + activityTime(history?.check?.finishedAt, 'Check finished');
       $('#comment-history-changes').textContent = !history?.check || history.check.status === 'running' ? '' : history.check.baseline ? 'First check saved as the baseline for future comparisons.' : `Since the previous check: ${summary.likeChange >= 0 ? '+' : ''}${summary.likeChange || 0} likes; ${summary.newReplies || 0} newly seen replies.`;
       const stats = [['Tracked comments', summary.tracked || 0, 'Sent by Socialboss', 'comment'],
         ['Comment likes', summary.likesKnown || !summary.tracked ? summary.likes || 0 : '—', `${summary.likesKnown || 0} comments with readable counts`, 'heart'],
@@ -802,13 +858,13 @@
       };
       $('#comment-history-list').innerHTML = pagedList(entries, 'history', 5, entry => {
         const link = state.offline ? null : safeCommentLink(entry), metric = entry.latest;
-        return `<article class="comment-card history-card"><div class="engagement-heading"><strong>${escape(entry.deletedAt ? 'Deleted comment' : entry.status === 'confirmed' ? 'Posted comment' : entry.status === 'failed_before_submit' ? 'Not submitted' : 'Submission needs review')}</strong><time>${escape(formatDate(entry.createdAt, true))}</time></div>
+        return `<article class="comment-card history-card"><div class="engagement-heading"><strong>${escape(entry.deletedAt ? 'Deleted comment' : entry.status === 'confirmed' ? 'Posted comment' : entry.status === 'failed_before_submit' ? 'Not submitted' : 'Submission needs review')}</strong>${activityTime(entry.createdAt, 'Recorded')}</div>
           ${entry.parent ? `<p class="field-hint">Reply to ${escape(entry.parent.author)}: ${escape(entry.parent.text)}</p>` : ''}
           <p class="history-comment-text">${escape(entry.text)}</p>
           <p class="field-hint">${escape((entry.hashtags || []).map(tag => '#' + tag).join(' '))}</p>
           <div class="history-metrics"><span>Likes: <strong>${metric?.likes ?? '—'}</strong></span><span>Replies: <strong>${metric?.replyCount ?? (metric ? `${metric.replies?.length || 0} loaded` : '—')}</strong></span>${entry.lastCheckedAt ? `<span>Checked ${escape(formatDate(entry.lastCheckedAt, true))}</span>` : '<span>Not checked yet</span>'}</div>
           ${entry.checkStatus && entry.checkStatus !== 'found' ? `<p class="field-hint">${escape(entry.checkMessage)}</p>` : ''}
-          ${entry.deleteMessage ? `<p class="field-hint">${escape(entry.deleteMessage)}</p>` : ''}
+          ${entry.deleteMessage ? `<p class="field-hint">${escape(entry.deleteMessage)}</p>` : ''}<div class="activity-times">${activityTime(entry.deletedAt, 'Deleted')}</div>
           ${(metric?.replies || []).length ? `<details class="history-replies"><summary>View received replies (${metric.replies.length} loaded)</summary>${metric.replies.map(reply => `<div class="comment-card"><strong>${escape(reply.author)}</strong><p>${escape(reply.text)}</p>${reply.time ? `<small>${escape(formatDate(reply.time, true))}</small>` : ''}</div>`).join('')}</details>` : ''}
           <div class="detail-actions">${link ? `<a class="button secondary small" href="${escape(link)}" target="_blank" rel="noopener noreferrer">View on Instagram ↗</a>` : ''}${canReviewComment(entry) ? `<button class="button danger small" type="button" data-delete-history-comment="${escape(entry.id)}" ${state.offline ? 'disabled' : ''}>Delete comment</button>` : ''}</div></article>`;
       }) || '<p class="field-hint">Your Socialboss comments will appear here after you send them. Preview drafts are not added.</p>';
@@ -1065,7 +1121,7 @@
       $('#details-dialog').dataset.offline = String(Boolean(state.offline));
       $('#details-title').textContent = `${platformNames[post.platform]} ${post.placement === 'story' ? 'story' : 'post'}`;
       const safeLink = hasPostLink(post);
-      $('#details-content').innerHTML = `${statusBadge(post.status)}<dl class="detail-facts"><dt>Created</dt><dd>${escape(formatDate(post.createdAt, true, post.timezone))}</dd>${post.scheduledAt ? `<dt>Scheduled for</dt><dd>${escape(formatDate(post.scheduledAt, true, post.timezone))} · ${escape(post.timezone)}</dd>` : ''}<dt>Platform</dt><dd>${escape(platformNames[post.platform])}</dd><dt>Type</dt><dd>${post.placement === 'story' ? 'Story' : 'Post'}</dd></dl>${post.text ? `<p class="detail-caption">${escape(post.text)}</p>` : ''}${post.media.length ? `<div class="detail-images">${post.media.map(item => mediaPreview(item, { controls: true })).join('')}</div>` : ''}${post.error ? `<div class="notice danger">${escape(post.error)}</div>` : ''}${post.status === 'awaiting_integration' ? '<div class="notice">This post is saved. Automated publishing for this platform is not yet available.</div>' : ''}<p class="field-hint">Saved folder</p><code class="detail-path">posts/${escape(post.folder)}/</code><div class="detail-actions">${editable(post) ? `<button class="button primary small" type="button" id="edit-current">Edit ${post.placement === 'story' ? 'story' : 'post'}</button>` : ''}${cancellable(post) ? '<button class="button secondary small" type="button" id="cancel-current">Cancel post</button>' : ''}${!state.offline && safeLink ? `<a class="button primary small" href="${escape(post.postUrl)}" target="_blank" rel="noopener noreferrer">View on ${escape(platformNames[post.platform])} ↗</a>` : ''}<a class="button secondary small" href="/api/posts/${escape(post.id)}/json" download>Download JSON</a><button class="button danger small" type="button" id="delete-current" ${deletable(post) ? '' : 'disabled'}>Delete post</button></div><details><summary>View post JSON</summary><pre>${escape(JSON.stringify({ ...post, media: post.media.map(({ url, ...media }) => media) }, null, 2))}</pre></details>`;
+      $('#details-content').innerHTML = `${statusBadge(post.status)}<dl class="detail-facts"><dt>Created</dt><dd>${escape(formatDate(post.createdAt, true, post.timezone))}</dd>${post.scheduledAt ? `<dt>Scheduled for</dt><dd>${escape(formatDate(post.scheduledAt, true, post.timezone))} · ${escape(post.timezone)}</dd>` : ''}${post.publishedAt ? `<dt>Published</dt><dd>${escape(formatDate(post.publishedAt, true, post.timezone))}</dd>` : ''}${post.updatedAt && post.updatedAt !== post.createdAt ? `<dt>Last updated</dt><dd>${escape(formatDate(post.updatedAt, true, post.timezone))}</dd>` : ''}<dt>Platform</dt><dd>${escape(platformNames[post.platform])}</dd><dt>Type</dt><dd>${post.placement === 'story' ? 'Story' : 'Post'}</dd></dl>${post.text ? `<p class="detail-caption">${escape(post.text)}</p>` : ''}${post.media.length ? `<div class="detail-images">${post.media.map(item => mediaPreview(item, { controls: true })).join('')}</div>` : ''}${post.error ? `<div class="notice danger">${escape(post.error)}</div>` : ''}${post.status === 'awaiting_integration' ? '<div class="notice">This post is saved. Automated publishing for this platform is not yet available.</div>' : ''}<p class="field-hint">Saved folder</p><code class="detail-path">posts/${escape(post.folder)}/</code><div class="detail-actions">${editable(post) ? `<button class="button primary small" type="button" id="edit-current">Edit ${post.placement === 'story' ? 'story' : 'post'}</button>` : ''}${cancellable(post) ? '<button class="button secondary small" type="button" id="cancel-current">Cancel post</button>' : ''}${!state.offline && safeLink ? `<a class="button primary small" href="${escape(post.postUrl)}" target="_blank" rel="noopener noreferrer">View on ${escape(platformNames[post.platform])} ↗</a>` : ''}<a class="button secondary small" href="/api/posts/${escape(post.id)}/json" download>Download JSON</a><button class="button danger small" type="button" id="delete-current" ${deletable(post) ? '' : 'disabled'}>Delete post</button></div><details><summary>View post JSON</summary><pre>${escape(JSON.stringify({ ...post, media: post.media.map(({ url, ...media }) => media) }, null, 2))}</pre></details>`;
       if (['draft', 'failed', 'cancelled'].includes(post.status) && canPublish(post.platform)) {
         const reviewLabel = state.offline ? 'Review &amp; queue' : 'Review &amp; publish';
         $('#details-content .detail-actions').insertAdjacentHTML('afterbegin', `<button class="button primary small" type="button" id="review-publish-current">${reviewLabel}</button>`);
@@ -1166,7 +1222,7 @@
       $('#comments-sync-time').textContent = data.syncedAt ? `Last synced ${formatDate(data.syncedAt, true)}. ${data.note || ''}` : state.offline ? 'No saved comments. Syncing needs internet.' : 'Click Sync comments to load the conversation.';
       $('#like-post').textContent = data.liked ? 'Liked' : 'Like post';
       $('#like-post').disabled = state.offline || engagementBusy || Boolean(data.liked) || data.canLike === false;
-      $('#comments-list').innerHTML = (data.comments || []).map(comment => `<article class="comment-card"><strong>${escape(comment.author)}</strong><p>${escape(comment.text)}</p><div class="detail-actions"><button class="button secondary small" type="button" data-like-comment="${escape(comment.id)}" ${state.offline || !comment.actionable ? 'disabled' : ''}>Like</button><button class="button secondary small" type="button" data-reply-comment="${escape(comment.id)}" ${state.offline || !comment.actionable ? 'disabled' : ''}>Reply</button></div></article>`).join('') || '<p class="field-hint">No comments in the current snapshot.</p>';
+      $('#comments-list').innerHTML = (data.comments || []).map(comment => `<article class="comment-card"><strong>${escape(comment.author)}</strong><div class="activity-times">${activityTime(comment.time, 'Posted')}</div><p>${escape(comment.text)}</p><div class="detail-actions"><button class="button secondary small" type="button" data-like-comment="${escape(comment.id)}" ${state.offline || !comment.actionable ? 'disabled' : ''}>Like</button><button class="button secondary small" type="button" data-reply-comment="${escape(comment.id)}" ${state.offline || !comment.actionable ? 'disabled' : ''}>Reply</button></div></article>`).join('') || '<p class="field-hint">No comments in the current snapshot.</p>';
     }
     async function loadEngagement(id) {
       if (!state.features?.engagement) {
@@ -1436,7 +1492,13 @@
       }
       navigate();
     });
-    $('#today').textContent = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date());
+    function updateClock() {
+      const now = new Date();
+      $('#today').textContent = formatDate(now.toISOString(), true);
+      $('#today').setAttribute('datetime', now.toISOString());
+    }
+    updateClock();
+    setInterval(updateClock, 30_000);
     if (location.hash.startsWith('#unlock=')) history.replaceState(null, '', location.pathname + location.search);
     if (workerOrigin) {
       setDashboardLocked(true, 'Start Socialboss on this PC, then connect.');
