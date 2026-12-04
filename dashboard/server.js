@@ -5,6 +5,9 @@ import { CommentHistory } from './lib/comment-history.js';
 import { OutlookAccount } from './lib/outlook.js';
 import { SocialAnalytics } from './lib/social-analytics.js';
 import { LiveAnalytics } from './lib/live-analytics.js';
+import { ContentBackup, maxBackupBytes } from './lib/backup.js';
+import { SocialAssistant } from './lib/assistant.js';
+import { AssistantProvider } from './lib/ai-provider.js';
 import http from 'node:http';
 import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -156,6 +159,7 @@ export async function createApplication(projectRoot, {
   automation = new Automation(projectRoot), schedulerEnabled = true, offlineByDefault = true,
   model = new Ollama(), outlook = new OutlookAccount(projectRoot), openExternal = openSystemBrowser,
   access = null, webHosting = null, phoneOrigin = null, phoneAccess = null,
+  assistantProviderStorage, assistantProviderFetch,
 } = {}) {
   const store = new PostStore(path.join(projectRoot, 'posts'));
   await store.initialize();
@@ -170,6 +174,17 @@ export async function createApplication(projectRoot, {
   const engagement = new Engagement(store, automation, commentHistory);
   const feedReplies = new FeedReplies(projectRoot, automation, model, commentHistory);
   await feedReplies.initialize();
+  const assistantProvider = new AssistantProvider(projectRoot, { local: model, protectedStorage: assistantProviderStorage,
+    fetcher: assistantProviderFetch, isOffline: () => offline || changingMode || draining });
+  await assistantProvider.initialize();
+  const assistant = new SocialAssistant(projectRoot, { model: assistantProvider, timezone,
+    getPosts: () => store.list(), getAccounts: () => automation.accounts(),
+    getReport: () => liveAnalytics.report(socialAnalytics.report({ range: 'all' })),
+    getComments: id => engagement.read(id),
+    getOwnedPosts: () => liveAnalytics.ownedPosts,
+    getBrandContext: () => ({ profileContext: feedReplies.settings.profileContext, tone: feedReplies.settings.tone, ownHandle: feedReplies.settings.ownHandle }),
+  });
+  await assistant.initialize();
   const networkFile = path.join(projectRoot, '.socialboss-network.json');
   let offline = offlineByDefault;
   try {
@@ -182,6 +197,37 @@ export async function createApplication(projectRoot, {
   let internetRequests = 0;
   let releaseLock;
   let draining = false;
+  const backup = new ContentBackup(projectRoot, {
+    isOffline: () => offline,
+    isIdle: () => !changingMode && !draining && !internetRequests && !automation.busy && !outlook.working &&
+      !feedReplies.task && !feedReplies.autoTicking && !commentHistory.task && !liveAnalytics.task && !liveAnalytics.autoTicking && !assistant.busy && !assistantProvider.busy,
+    reserve: () => {
+      automation.busy = { type: 'backup', startedAt: new Date().toISOString() };
+      return () => { automation.busy = null; };
+    },
+    existingPostIds: () => [...store.records.keys()],
+    settle: () => Promise.all([store.chain, commentHistory.chain, socialAnalytics.tail,
+      assistant.tail.catch(() => {}), assistantProvider.tail.catch(() => {})]),
+    onRestore: records => {
+      for (const [name, value] of records) {
+        if (name.startsWith('posts/') && name.endsWith('/post.json')) store.records.set(value.id, value);
+        else if (name.startsWith('comment-history/entries/')) commentHistory.entries.set(value.id, value);
+      }
+      if (records.has('comment-history/state.json')) commentHistory.meta = { ...commentHistory.meta, ...records.get('comment-history/state.json') };
+      if (records.has('analytics/social-metrics.json')) socialAnalytics.records = records.get('analytics/social-metrics.json').records;
+      if (records.has('analytics/post-metrics.json')) {
+        liveAnalytics.samples = records.get('analytics/post-metrics.json').samples;
+        liveAnalytics.revision = records.get('analytics/post-metrics.json').revision;
+      }
+      if (records.has('analytics/owned-posts.json')) liveAnalytics.ownedPosts = records.get('analytics/owned-posts.json').posts;
+      if (records.has('analytics/owned-cursors.json')) liveAnalytics.ownedCursors = records.get('analytics/owned-cursors.json');
+      if (records.has('analytics/auto-sync.json')) liveAnalytics.auto = { ...liveAnalytics.auto, ...records.get('analytics/auto-sync.json') };
+      if (records.has('feed-replies/settings.json')) feedReplies.settings = { ...feedReplies.settings, ...records.get('feed-replies/settings.json') };
+      if (records.has('feed-replies/last-run.json')) feedReplies.current = records.get('feed-replies/last-run.json');
+      if (records.has('.assistant/brand.json')) assistant.restoreBrand(records.get('.assistant/brand.json'));
+      if (records.has('.assistant/prompts.json')) assistant.restorePrompts(records.get('.assistant/prompts.json'));
+    },
+  });
   const dto = post => ({ ...post, media: post.media.map(item => ({ ...item,
     url: `/api/posts/${encodeURIComponent(post.id)}/media/${encodeURIComponent(item.filename)}` })) });
 
@@ -209,7 +255,7 @@ export async function createApplication(projectRoot, {
         response.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
       }
       if (request.method === 'OPTIONS' && remote) {
-        response.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PATCH, OPTIONS');
+        response.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
         response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Socialboss-Token');
         response.writeHead(204);
         return response.end();
@@ -250,6 +296,21 @@ export async function createApplication(projectRoot, {
       if (!['GET', 'HEAD'].includes(request.method) && request.headers['x-socialboss-token'] !== token) {
         throw new AppError('Refresh the dashboard and try again.', 403);
       }
+      if (backup.busy && route.startsWith('/api/')) throw new AppError('A backup operation is in progress. Try again shortly.', 409);
+      if (request.method === 'GET' && route === '/api/backup/export') {
+        const archive = await backup.export();
+        response.setHeader('Content-Disposition', `attachment; filename="socialboss-backup-${archive.createdAt.slice(0, 10)}.json"`);
+        return json(response, 200, archive);
+      }
+      if (request.method === 'POST' && route === '/api/backup/preview') {
+        const body = await readBody(request, maxBackupBytes + 1024);
+        return json(response, 200, await backup.preview(body.backup));
+      }
+      if (request.method === 'POST' && route === '/api/backup/restore') {
+        const body = await readBody(request, maxBackupBytes + 1024);
+        if (feedReplies.settings.autoEnabled || liveAnalytics.auto.enabled) throw new AppError('Turn off automatic replies and analytics collection before restoring a backup.', 409);
+        return json(response, 200, await backup.restore(body.backup, { confirm: body.confirm }));
+      }
       if (request.method === 'POST' && route === '/api/phone-code') {
         if (!phoneOrigin || !phoneAccess || phoneRequest) throw new AppError('Phone setup is unavailable on this device.', 403);
         return json(response, 200, { ...phoneAccess.createPhoneCode(), url: phoneOrigin });
@@ -273,6 +334,7 @@ export async function createApplication(projectRoot, {
           throw new AppError('Wait for the current account task to finish before switching offline.', 409);
         }
         changingMode = true;
+        if (body.offline) assistantProvider.cancel('The AI request stopped because offline mode is being enabled.', 503);
         try {
         if (body.offline) { scheduler.stop(); feedReplies.stopAuto(); liveAnalytics.stopAuto(); await feedReplies.stop(); }
           await writeJson(networkFile, { offline: body.offline });
@@ -287,7 +349,7 @@ export async function createApplication(projectRoot, {
       if (request.method === 'GET' && route === '/api/state') {
         return json(response, 200, { token, timezone, offline, storageRoot: store.root,
           ...(remote && access ? { mediaAccess: access.mediaGrant(request) } : {}),
-          features: { clearSession: true, importXCookies: true, engagement: true, feedReplies: true, commentHistory: true, locateComment: true, outlook: true, analytics: true, liveAnalytics: true, autoAnalytics: true, verifyXPublication: true, verifyFacebookPublication: true, phoneAccess: Boolean(phoneOrigin) },
+          features: { assistant: true, backup: true, clearSession: true, importXCookies: true, engagement: true, feedReplies: true, commentHistory: true, locateComment: true, outlook: true, analytics: true, liveAnalytics: true, autoAnalytics: true, verifyXPublication: true, verifyFacebookPublication: true, phoneAccess: Boolean(phoneOrigin) },
           commentHistory: commentHistory.state(),
           analytics: { ...socialAnalytics.state(), ...liveAnalytics.state() },
           feedReplies: feedReplies.state(),
@@ -332,6 +394,29 @@ export async function createApplication(projectRoot, {
         return json(response, 201, { posts: (await store.create(await readBody(request, postBodyLimit))).map(dto) });
       }
       const engagementRoute = route.match(/^\/api\/posts\/([a-f0-9-]+)\/engagement$/);
+      if (request.method === 'GET' && route === '/api/assistant') return json(response, 200, await assistant.view());
+      if (request.method === 'GET' && route === '/api/assistant/provider') return json(response, 200, assistantProvider.state());
+      if (request.method === 'PUT' && route === '/api/assistant/provider') return json(response, 200, await assistantProvider.configure(await readBody(request, 4096)));
+      if (request.method === 'DELETE' && route === '/api/assistant/provider/key') return json(response, 200, await assistantProvider.removeKey());
+      if (request.method === 'POST' && route === '/api/assistant/provider/test') {
+        const body = await readBody(request, 512);
+        if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) throw new AppError('The AI connection test does not accept workspace content.');
+        const cancel = () => { if (!response.writableEnded) assistantProvider.cancel('The AI request was cancelled.', 409); };
+        response.once('close', cancel);
+        try { return json(response, 200, await assistantProvider.test()); }
+        finally { response.off('close', cancel); }
+      }
+      if (request.method === 'PUT' && route === '/api/assistant/brand') return json(response, 200, await assistant.saveBrand(await readBody(request, 32_768)));
+      if (request.method === 'POST' && route === '/api/assistant/chat') {
+        const body = await readBody(request, 80_000);
+        const cancel = () => { if (!response.writableEnded) assistantProvider.cancel('The AI request was cancelled.', 409); };
+        response.once('close', cancel);
+        try { return json(response, 200, await assistant.chat(body)); }
+        finally { response.off('close', cancel); }
+      }
+      if (request.method === 'POST' && route === '/api/assistant/prompts') return json(response, 201, await assistant.savePrompt(await readBody(request, 16_384)));
+      const assistantPrompt = route.match(/^\/api\/assistant\/prompts\/([a-f0-9-]+)$/);
+      if (request.method === 'DELETE' && assistantPrompt) return json(response, 200, await assistant.deletePrompt(assistantPrompt[1]));
       if (request.method === 'GET' && route === '/api/ai/status') return json(response, 200, await model.status());
       if (request.method === 'POST' && route === '/api/ai/reply') return json(response, 200, await model.reply(await readBody(request)));
       if (request.method === 'POST' && route === '/api/feed-replies/start') return json(response, 202, await feedReplies.start(await readBody(request)));
@@ -467,7 +552,7 @@ export async function createApplication(projectRoot, {
     } finally { if (internetRequest) internetRequests--; }
   });
   server.requestTimeout = 60_000;
-  return { server, store, automation, scheduler, feedReplies, commentHistory, outlook,
+  return { server, store, automation, scheduler, feedReplies, commentHistory, outlook, assistant, assistantProvider,
     async start(port = 4310) {
       releaseLock = await acquireLock(projectRoot);
       try {
@@ -484,6 +569,7 @@ export async function createApplication(projectRoot, {
     },
     async drain() {
       draining = true;
+      assistantProvider.cancel('Socialboss is applying an update. Please try again shortly.', 503);
       scheduler.stop();
       feedReplies.stopAuto();
       liveAnalytics.stopAuto();
@@ -494,8 +580,12 @@ export async function createApplication(projectRoot, {
       outlook.cancel();
       await store.chain;
       await commentHistory.chain;
+      await assistant.tail.catch(() => {});
+      await assistantProvider.tail.catch(() => {});
     },
     async close() {
+      assistantProvider.cancel('Socialboss is closing.', 503);
+      await assistantProvider.tail.catch(() => {});
       scheduler.stop();
       feedReplies.stopAuto();
       liveAnalytics.stopAuto();

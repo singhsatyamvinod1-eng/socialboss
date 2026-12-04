@@ -7,9 +7,12 @@ This package contains the complete Socialboss application: dashboard, local serv
 - Windows with Node.js 22 or newer and Python 3.11 or newer.
 - Google Chrome for the interactive social account sign-in workflows.
 - Internet for social sign-in, publishing, and live metrics.
-- Optional: Ollama with `gemma3:4b` for generated Instagram replies.
+- Optional: Ollama with `gemma3:4b` for generated Instagram replies and the personal AI assistant.
+- Optional: a free-tier Gemini API key for automatic cloud assistance. Local Ollama remains the fallback; no paid model or search tool is automatically enabled.
 
 ## Run locally
+
+The assistant's **AI settings** popup accepts a Gemini key privately. Create it in [Google AI Studio](https://aistudio.google.com/apikey), choose a Free-tier project and leave billing disabled. After reviewing the data-use consent, save and test the key. Socialboss chooses Gemini when available and local AI while offline or during quota/outage cooldowns. Google controls free-tier limits and key validity; unlimited access or no expiry cannot be guaranteed. Keys are Windows-encrypted under `.assistant/provider.key` and excluded from source exports and content backups. Keep Ollama running for fallback and scheduled feed replies. Brand memory and curated workflow guidance personalize answers; this does not fine-tune the underlying models.
 
 From the extracted project folder in PowerShell:
 
@@ -39,6 +42,16 @@ This version is configured for IDSSPL's social profiles. Review the account targ
 Platform browser layouts and account permissions affect automation. A failed or uncertain submission must be reviewed before retrying to avoid duplicate posts. Deleting a post record from Socialboss does not imply deleting the published post from the social platform; read the confirmation shown for the action.
 
 ## Architecture
+
+### Planning and assistance
+
+- **Calendar** groups saved posts and Meta stories by day, with status and content filters. Select a day to review its items or plan new content.
+- **Needs attention** on Overview brings failed posts, missed schedules, interrupted replies and expired logins together with a clear next step.
+- **Socialboss AI** automatically uses available Gemini models or local Ollama with IDSSPL brand memory, configured profile details and a small sample of saved account posts to prepare captions, story plans, schedules and replies to saved comments. Review proposals in the existing editor before sending. Save up to 12 reusable prompts; the assistant receives only the last six conversation messages (3,000 characters each, 12,000 total). Brand memory and saved prompts stay in `.assistant/`, are included in content backups and are excluded from source control. Saved analytics summaries keep missing measurements separate from zero. Personalization uses context, not model fine-tuning; chat cannot publish, delete, connect accounts or access the computer freely.
+- **Replies & schedule** lets you choose successful replies per cycle, minutes between cycles, a daily automatic-reply limit and optional quiet hours. Progress survives restarts. Unconfirmed submissions pause for review; retries use increasing delays.
+- Scheduled times include an explicit time zone. Invalid or repeated daylight-saving times require a different time. By default, a schedule more than 30 minutes late waits for review; publishing late is an explicit per-post option.
+- MP4 files are checked for readable metadata, compatible codecs and the applicable media limits before scheduling or publishing. Platform processing may still reject damaged media.
+- **Accounts → Backup & restore** exports content and settings without saved login credentials or local access keys. Restore requires offline mode, idle tasks and automatic schedules off. Preview comes before confirmation; existing data is never overwritten. Restored pending posts become drafts.
 
 ```text
 dashboard/public/             Browser interface and brand assets

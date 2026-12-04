@@ -10,6 +10,7 @@ import { Automation, Scheduler } from '../lib/automation.js';
 import { createApplication } from '../server.js';
 import { platforms } from '../lib/platforms.js';
 import { DashboardAccess } from '../lib/dashboard-access.js';
+import { mp4Fixture } from './mp4-fixture.js';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==';
 const now = Date.parse('2026-09-28T20:00:00Z');
@@ -295,7 +296,7 @@ test('video drafts keep their attachment when scheduled and serve bytes for play
     method, headers: { 'Content-Type': 'application/json', 'X-Socialboss-Token': token },
     body: JSON.stringify(body),
   });
-  const bytes = Buffer.from('000000186674797069736f6d0000000069736f6d6d703431', 'hex');
+  const bytes = mp4Fixture();
   const video = { name: 'clip.MP4', data: bytes.toString('base64') };
   const draft = input({ platforms: ['instagram'], text: '', video });
   assert.equal((await request('/api/posts', 'POST', { ...draft, images: [{ name: 'a.png', data: png }] })).status, 400);
@@ -312,7 +313,7 @@ test('video drafts keep their attachment when scheduled and serve bytes for play
   assert.equal(partial.headers.get('Content-Type'), 'video/mp4');
   assert.equal(partial.headers.get('Content-Range'), `bytes 4-7/${bytes.length}`);
   assert.equal(await partial.text(), 'ftyp');
-  assert.equal((await fetch(mediaUrl, { headers: { Range: 'bytes=100-' } })).status, 416);
+  assert.equal((await fetch(mediaUrl, { headers: { Range: `bytes=${bytes.length + 1}-` } })).status, 416);
   const updated = await request(`/api/posts/${post.id}`, 'PATCH', input({
     text: '', mode: 'schedule', scheduledAt: new Date(Date.now() + 86_400_000).toISOString(),
     retainedMedia: [post.media[0].filename],

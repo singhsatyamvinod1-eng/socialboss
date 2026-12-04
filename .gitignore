@@ -28,3 +28,6 @@ exports/
 **/storage-state*.json
 .env.*
 !.env.example
+
+# Local brand instructions
+.assistant/

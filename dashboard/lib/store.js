@@ -2,8 +2,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { AppError, dateInZone, platformById, timezone } from './platforms.js';
+import { formatScheduledLocal, resolveScheduledLocal } from './schedule-validation.js';
+import { readVideoMetadata, validateVideoPublishing } from './video-validation.js';
 
 export const maxVideoBytes = 50 * 1024 ** 2;
+export const missedScheduleToleranceMs = 30 * 60 * 1000;
 
 export async function writeJson(file, data) {
   const temporary = `${file}.${randomUUID()}.tmp`;
@@ -49,7 +52,7 @@ function decodeVideo(video) {
       !/\.mp4$/i.test(String(video.name || ''))) {
     throw new AppError('Choose a valid MP4 video.');
   }
-  return [{ kind: 'video', extension: 'mp4', bytes, originalName: String(video.name).slice(0, 180) }];
+  return [{ kind: 'video', extension: 'mp4', bytes, originalName: String(video.name).slice(0, 180), videoMetadata: readVideoMetadata(bytes) }];
 }
 
 function validate(input, selectedPlatforms, now, hasVideo) {
@@ -67,13 +70,17 @@ function validate(input, selectedPlatforms, now, hasVideo) {
   if (!['draft', 'schedule', 'now'].includes(mode)) throw new AppError('Choose a delivery option.');
   const zone = String(input.timezone || timezone);
   try { dateInZone(now, zone); } catch { throw new AppError('Select a valid time zone.'); }
-  let scheduledAt = null;
+  const missedSchedulePolicy = input.missedSchedulePolicy ?? 'review';
+  if (!['review', 'publish'].includes(missedSchedulePolicy)) throw new AppError('Choose whether a missed schedule should wait for review or publish late.');
+  let scheduledAt = null, scheduledLocal = null;
   if (mode === 'schedule') {
-    const value = new Date(input.scheduledAt).getTime();
+    const resolved = input.scheduledLocal !== undefined ? resolveScheduledLocal(input.scheduledLocal, zone) : input.scheduledAt;
+    const value = new Date(resolved).getTime();
     if (!Number.isFinite(value) || value <= now) throw new AppError('Choose a schedule time in the future.');
     scheduledAt = new Date(value).toISOString();
+    scheduledLocal = formatScheduledLocal(scheduledAt, zone);
   }
-  return { text, placement, mode, timezone: zone, scheduledAt, date: dateInZone(scheduledAt || now, zone) };
+  return { text, placement, mode, timezone: zone, scheduledAt, scheduledLocal, missedSchedulePolicy, date: dateInZone(scheduledAt || now, zone) };
 }
 
 function initialStatus(mode, platform) {
@@ -101,6 +108,7 @@ function validatePublishing(values, selected, media) {
     throw new AppError('Use images under 8 MB each, up to 24 MB in total.');
   }
   if (values.mode === 'draft') return;
+  if (videos.length) validateVideoPublishing(videos[0].videoMetadata, selected, values.placement);
   for (const id of selected) {
     const platform = platformById(id);
     if (!platform.publishing) continue;
@@ -165,6 +173,21 @@ export class PostStore {
     this.records.set(record.id, record);
     return record;
   }
+  async inspectSavedMedia(post, media) {
+    return Promise.all(media.map(async item => {
+      if (item.kind !== 'video') return item;
+      let videoMetadata, bytes = item.bytes;
+      try {
+        const file = this.within(`${post.folder}/media/${item.filename}`);
+        bytes = (await fs.stat(file)).size;
+        videoMetadata = bytes > maxVideoBytes
+          ? { valid: false, error: 'Choose an MP4 video up to 50 MB.' }
+          : readVideoMetadata(await fs.readFile(file));
+      }
+      catch { videoMetadata = { valid: false, error: 'The saved video file is missing or cannot be read. Choose the file again.' }; }
+      return { ...item, bytes, videoMetadata };
+    }));
+  }
   async create(input, now = Date.now()) {
     return this.serial(async () => {
       if (!Array.isArray(input.platforms)) throw new AppError('Select at least one supported platform.');
@@ -186,7 +209,7 @@ export class PostStore {
           const filename = upload.kind === 'video' ? 'video-01.mp4'
             : `image-${String(index + 1).padStart(2, '0')}.${upload.extension}`;
           await fs.writeFile(this.within(`${folder}/media/${filename}`), upload.bytes);
-          media.push({ filename, originalName: upload.originalName, bytes: upload.bytes.length, ...(upload.kind && { kind: upload.kind }) });
+          media.push({ filename, originalName: upload.originalName, bytes: upload.bytes.length, ...(upload.kind && { kind: upload.kind }), ...(upload.videoMetadata && { videoMetadata: upload.videoMetadata }) });
         }
         await fs.writeFile(this.within(`${folder}/caption.txt`), values.text, 'utf8');
         created.push(await this.persist({
@@ -203,23 +226,24 @@ export class PostStore {
   async update(id, input, now = Date.now()) {
     return this.serial(async () => {
       const old = this.get(id);
-      if (!['draft', 'scheduled', 'queued', 'awaiting_integration', 'failed', 'cancelled'].includes(old.status)) {
+      if (!['draft', 'scheduled', 'queued', 'awaiting_integration', 'failed', 'missed', 'cancelled'].includes(old.status)) {
         throw new AppError('This post cannot be edited in its current state.', 409);
       }
       const retained = input.retainedMedia || [];
       if (!Array.isArray(retained) || retained.some(name => !old.media.some(item => item.filename === name))) {
         throw new AppError('Invalid retained attachment.');
       }
-      const media = old.media.filter(item => retained.includes(item.filename));
+      const media = await this.inspectSavedMedia(old, old.media.filter(item => retained.includes(item.filename)));
       const uploads = [...decodeImages(input.images), ...decodeVideo(input.video)];
       const attachments = [...media, ...uploads];
-      const values = validate({ ...input, placement: input.placement || old.placement }, [old.platform], now,
+      const values = validate({ ...input, placement: input.placement || old.placement,
+        timezone: input.timezone ?? old.timezone, missedSchedulePolicy: input.missedSchedulePolicy ?? old.missedSchedulePolicy }, [old.platform], now,
         attachments.some(item => item.kind === 'video'));
       validatePublishing(values, [old.platform], attachments);
       for (const upload of uploads) {
         const filename = `${upload.kind || 'image'}-${randomUUID()}.${upload.extension}`;
         await fs.writeFile(this.within(`${old.folder}/media/${filename}`), upload.bytes);
-        media.push({ filename, originalName: upload.originalName, bytes: upload.bytes.length, ...(upload.kind && { kind: upload.kind }) });
+        media.push({ filename, originalName: upload.originalName, bytes: upload.bytes.length, ...(upload.kind && { kind: upload.kind }), ...(upload.videoMetadata && { videoMetadata: upload.videoMetadata }) });
       }
       const folder = `${values.date}/${old.id}-${old.platform}`;
       if (folder !== old.folder) {
@@ -240,7 +264,7 @@ export class PostStore {
   async cancel(id) {
     return this.serial(async () => {
       const post = this.get(id);
-      if (!['draft', 'scheduled', 'queued', 'awaiting_integration', 'failed'].includes(post.status)) {
+      if (!['draft', 'scheduled', 'queued', 'awaiting_integration', 'failed', 'missed'].includes(post.status)) {
         throw new AppError('This post cannot be cancelled now.', 409);
       }
       return this.persist({ ...post, status: 'cancelled', updatedAt: new Date().toISOString() });
@@ -261,12 +285,36 @@ export class PostStore {
   }
   async claimNext(now, readyPlatforms = null) {
     return this.serial(async () => {
-      const next = this.list().filter(post => platformById(post.platform).publishing &&
+      // Review every overdue schedule before choosing work, including accounts
+      // currently disconnected. An explicit "Publish now" queue is not a schedule.
+      for (const post of this.list().filter(item => item.status === 'scheduled')) {
+        const scheduled = Date.parse(post.scheduledAt);
+        if (!Number.isFinite(scheduled) || (now - scheduled > missedScheduleToleranceMs && post.missedSchedulePolicy !== 'publish')) {
+          await this.persist({ ...post, status: 'missed', missedAt: new Date(now).toISOString(),
+            error: Number.isFinite(scheduled)
+              ? 'This post missed its scheduled time by more than 30 minutes. Review it and choose a new time, publish now, or cancel it.'
+              : 'This post has an unreadable schedule. Review it and choose a new time before publishing.',
+            updatedAt: new Date(now).toISOString() });
+        }
+      }
+      const candidates = this.list().filter(post => platformById(post.platform).publishing &&
         (readyPlatforms === null || readyPlatforms.includes(post.placement === 'story' ? 'facebook' : post.platform)) &&
         (post.status === 'queued' || (post.status === 'scheduled' && Date.parse(post.scheduledAt) <= now)))
-        .sort((a, b) => (a.scheduledAt || a.createdAt).localeCompare(b.scheduledAt || b.createdAt))[0];
-      if (!next) return null;
-      return this.persist({ ...next, status: 'publishing', error: null, publicationCheck: null, updatedAt: new Date(now).toISOString() });
+        .sort((a, b) => (a.scheduledAt || a.createdAt).localeCompare(b.scheduledAt || b.createdAt));
+      for (const next of candidates) {
+        // Re-read the file at dispatch: neither old metadata nor client-supplied
+        // metadata can authorize an unreadable or replaced video for publishing.
+        const media = await this.inspectSavedMedia(next, next.media);
+        try {
+          const video = media.find(item => item.kind === 'video');
+          if (video) validateVideoPublishing(video.videoMetadata, [next.platform], next.placement);
+        } catch (error) {
+          await this.persist({ ...next, media, status: 'failed', error: error.message, updatedAt: new Date(now).toISOString() });
+          continue;
+        }
+        return this.persist({ ...next, media, status: 'publishing', error: null, publicationCheck: null, updatedAt: new Date(now).toISOString() });
+      }
+      return null;
     });
   }
   async recover() {

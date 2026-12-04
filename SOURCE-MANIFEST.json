@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-12-04T11:35:04.052Z",
+  "generatedAt": "2026-12-04T12:43:14.537Z",
   "files": [
     {
       "path": ".gitignore",
-      "bytes": 458,
-      "sha256": "add752c12e44acad588529c50cc357c5abc6f5cab32becae8345d76a83ca0a8c"
+      "bytes": 498,
+      "sha256": "38b60fdf1f41fc28aa937c1bf071559cd50750d8085aa0be9aba087d732704bc"
     },
     {
       "path": "GITHUB-SETUP.md",
-      "bytes": 6800,
-      "sha256": "ff4bbc3acbac7c32b37104ad9d00e0791e5c3ebdcc57738bc682fe95fe6c6832"
+      "bytes": 9788,
+      "sha256": "7836593899454e3b72a61cc2dbc9358aec0af31617aa2fd76dea2ff504670207"
     },
     {
       "path": "Start-Facebook.bat",
@@ -47,14 +47,34 @@
       "sha256": "9d48701395ccf8e6083fd70498f041de87f0a3f815e3e124324957b7f824c1d9"
     },
     {
+      "path": "dashboard/lib/ai-provider.js",
+      "bytes": 18972,
+      "sha256": "821a17c9d7d4fec1affc9d22216deadbe8de7a1a5a40bff529bbc6136b376ea3"
+    },
+    {
       "path": "dashboard/lib/analytics.js",
       "bytes": 8472,
       "sha256": "d2ec4fde4955d9dae196b2762236ea4d4e55f52c9baa2faf2d16d5a405a6b666"
     },
     {
+      "path": "dashboard/lib/assistant-knowledge.js",
+      "bytes": 6747,
+      "sha256": "50a1e3afdfc6df9de2dc60cf448c5eab2ec3dce8c062fa41ddb1d4d1ab1f4ac9"
+    },
+    {
+      "path": "dashboard/lib/assistant.js",
+      "bytes": 27846,
+      "sha256": "fdec8e35113eae820417788a6f855ffa23a52ac4e01afbb86726aba01082b8a9"
+    },
+    {
       "path": "dashboard/lib/automation.js",
       "bytes": 16650,
       "sha256": "490e8d42d7ef216702159d4bd82e605aa872cbd007c242476604bc9a499b1bde"
+    },
+    {
+      "path": "dashboard/lib/backup.js",
+      "bytes": 17562,
+      "sha256": "d28124bb4b9e33f1e364ca527c243efcd7cd6fe0b1a5644a48ea34b0acb7a571"
     },
     {
       "path": "dashboard/lib/comment-history.js",
@@ -73,8 +93,8 @@
     },
     {
       "path": "dashboard/lib/feed-replies.js",
-      "bytes": 29343,
-      "sha256": "83b4664f40da69add7ef4afaee3dd5f9907cba72ba9d267b01122920cff34de4"
+      "bytes": 40810,
+      "sha256": "766132d2fd9441a39a25e2fe49864ecb2c7615b1e8bcfe7c31db1d1db80bc74f"
     },
     {
       "path": "dashboard/lib/hashtags.js",
@@ -112,14 +132,24 @@
       "sha256": "553d0ed5ddce978442ca886be74bf7bbe7ad174b1c2ed7d8d86c9ef696b70768"
     },
     {
+      "path": "dashboard/lib/schedule-validation.js",
+      "bytes": 2651,
+      "sha256": "b73250ec98c3a9c5b6de45740be5cdf1ce5a922eadc8e9249b1cb7f7948d88f5"
+    },
+    {
       "path": "dashboard/lib/social-analytics.js",
       "bytes": 9531,
       "sha256": "b772224f2639841f03b9a11a26fde5da280c8357bf714987cfc84f72b36a947b"
     },
     {
       "path": "dashboard/lib/store.js",
-      "bytes": 15046,
-      "sha256": "c5b55b99062c9e4283c6c5e4d79c9844e7e86b2c836b922637b81a829e4e1cea"
+      "bytes": 18497,
+      "sha256": "acc29f477360bc95e546d5a40b6327cf92add7ea1f8c6ad2ef23b676b977f3c7"
+    },
+    {
+      "path": "dashboard/lib/video-validation.js",
+      "bytes": 10462,
+      "sha256": "082b4326103435276bed63afb2ae984d42185acff7d7e4a151d357843d411fbc"
     },
     {
       "path": "dashboard/lib/web-hosting.js",
@@ -138,8 +168,8 @@
     },
     {
       "path": "dashboard/public/app.js",
-      "bytes": 122093,
-      "sha256": "2c37efdde0145d322104b65c71402e0efbe8eea51f22f7a4da53b81e9d135e8e"
+      "bytes": 162438,
+      "sha256": "6a4cf36926133a6f3447e4553d81861d40bbd566670f86b13591a439d7ab899a"
     },
     {
       "path": "dashboard/public/favicon.svg",
@@ -148,8 +178,8 @@
     },
     {
       "path": "dashboard/public/index.html",
-      "bytes": 36335,
-      "sha256": "bff50343fa2deb1424d29ac24c614fbda834686aa548fd3ecb7935278be5b260"
+      "bytes": 49503,
+      "sha256": "6bbe11ed64814932c33e4c94a1545c5c5637c3db883427e6dfd4257308ced960"
     },
     {
       "path": "dashboard/public/sculpture-3d.png",
@@ -178,8 +208,8 @@
     },
     {
       "path": "dashboard/public/styles.css",
-      "bytes": 82372,
-      "sha256": "0e054a5726839e574b14b8251ce0c3deb0515895512398e4bffa718339b39429"
+      "bytes": 108519,
+      "sha256": "334d8f77ef830159d69f0589e4651b97bf77b8f8dae31a73d3b31e8664e712e4"
     },
     {
       "path": "dashboard/reset-local-data.js",
@@ -188,13 +218,33 @@
     },
     {
       "path": "dashboard/server.js",
-      "bytes": 34596,
-      "sha256": "80b74590674e9de281783ddacd3d620bd414bd4682f905452f40e82d69ba80e7"
+      "bytes": 41849,
+      "sha256": "ecbfdae234318489b14d5bb8c7c00f8d59a0e9c8dd73c20d01552e1b8bcf579e"
+    },
+    {
+      "path": "dashboard/tests/ai-provider.test.js",
+      "bytes": 19695,
+      "sha256": "b8806490d9307ad3857e2a98ab9767a724f303098b38d123fb941d777376163b"
     },
     {
       "path": "dashboard/tests/analytics.test.js",
       "bytes": 9322,
       "sha256": "d87b538ea0c2aec541a850332e4d78bd5d54b606bf5f0b615a7e0a0c1c8b9050"
+    },
+    {
+      "path": "dashboard/tests/assistant-knowledge.test.js",
+      "bytes": 6090,
+      "sha256": "593da700393bd54f138c4950142392bca95d0fd823b259bd348ac11c97853077"
+    },
+    {
+      "path": "dashboard/tests/assistant.test.js",
+      "bytes": 22582,
+      "sha256": "ab9e0b3f55515a104f961760ca2c6f10cf387c1e1cf83c22ea4e8f2cd01f83e6"
+    },
+    {
+      "path": "dashboard/tests/backup.test.js",
+      "bytes": 13060,
+      "sha256": "b135bd8c96e677304d4f285e76f239f20000513b87ca4783961786184fa7c642"
     },
     {
       "path": "dashboard/tests/comment-history.test.js",
@@ -203,8 +253,8 @@
     },
     {
       "path": "dashboard/tests/dashboard.test.js",
-      "bytes": 38364,
-      "sha256": "13290b428efc3c32d7b9def9d7f497648f181c24172ca4becbbc7c43e71fd5c4"
+      "bytes": 38370,
+      "sha256": "97b62f2def5bf6d4a05cb895c138bd24ffa3cdef0ebe532dff8447baa4bedf32"
     },
     {
       "path": "dashboard/tests/engagement.test.js",
@@ -213,8 +263,8 @@
     },
     {
       "path": "dashboard/tests/feed-replies.test.js",
-      "bytes": 42888,
-      "sha256": "bdcb378bbf8de281aa612e645f660f99acd7f14b7c6e8525681bfd5c4e4a94e9"
+      "bytes": 51625,
+      "sha256": "b7d5ce271545e50fbf6004f7d25ce35170079b14d6feb636a25c1b7b02f3d607"
     },
     {
       "path": "dashboard/tests/launcher.test.js",
@@ -222,9 +272,19 @@
       "sha256": "c7d82f4cd0b72fd53c387187cac497704e2adec16881e937cd7625d1097d6738"
     },
     {
+      "path": "dashboard/tests/lifecycle.test.js",
+      "bytes": 3116,
+      "sha256": "194324114f1276eb11c93911a6f6513d96f4904e4a309a5a507547911e9f1ac5"
+    },
+    {
       "path": "dashboard/tests/live-analytics.test.js",
       "bytes": 8629,
       "sha256": "21c85a1ac3ed62491db2a1085759d38130b9ce2622638154643ddf6191409093"
+    },
+    {
+      "path": "dashboard/tests/mp4-fixture.js",
+      "bytes": 2230,
+      "sha256": "6ed6b903046555d84a3610225dbf5a18e4fe75e468d91e38ad23650cdfb82a2a"
     },
     {
       "path": "dashboard/tests/outlook.test.js",
@@ -257,6 +317,11 @@
       "sha256": "3323aad4d9947b00ebc78ffcf70b37d2fefd82aab90aa9501fd70833529024b4"
     },
     {
+      "path": "dashboard/tests/store-validation.test.js",
+      "bytes": 8871,
+      "sha256": "7b6ede9fca0f8ced4516813b7a644e4766e3b582184bf0f9cb7e464fd4281ed2"
+    },
+    {
       "path": "dashboard/tests/test_activity_times_ui.py",
       "bytes": 8008,
       "sha256": "0615fc7ac82e67bf1053b7bc14e47d71d9a5f23138124446a992f434da6a31cb"
@@ -265,6 +330,16 @@
       "path": "dashboard/tests/test_analytics_ui.py",
       "bytes": 14270,
       "sha256": "fa34c314da32dfa022d789e1037abe544cd38011ef0dce88a753405d646fea30"
+    },
+    {
+      "path": "dashboard/tests/test_assistant_provider_ui.py",
+      "bytes": 16737,
+      "sha256": "7797bc2640ba75fee195d72cebc2897f9b37d0ecb62bee61bd232823b5b4c6a9"
+    },
+    {
+      "path": "dashboard/tests/test_backup_ui.py",
+      "bytes": 9375,
+      "sha256": "408b40cfacbababe92537aecfcfe2342ae051adf70d644a4148ae97724560f4f"
     },
     {
       "path": "dashboard/tests/test_comment_history_ui.py",
@@ -283,8 +358,8 @@
     },
     {
       "path": "dashboard/tests/test_feed_ui.py",
-      "bytes": 12362,
-      "sha256": "ae2ce1d3364fbd1619c28a2e2608718b23fc43c102d76c04f0a15ce9480e6d9e"
+      "bytes": 12374,
+      "sha256": "bccd1856ce1494d3e7dfaf35b08b7d542e3cbaddaf5d8500611199a88faf7d94"
     },
     {
       "path": "dashboard/tests/test_layout_ui.py",
@@ -307,6 +382,11 @@
       "sha256": "3b246c9343f89671bdb3574a0ae47db73b3e7cb3834f502c0e0ba3bee8ae31f2"
     },
     {
+      "path": "dashboard/tests/test_sidebar_ui.py",
+      "bytes": 12920,
+      "sha256": "806981edf5617842a8b60ad7b3eeded9fbb580575ea7042488e56387d3a3b71b"
+    },
+    {
       "path": "dashboard/tests/test_story_ui.py",
       "bytes": 3218,
       "sha256": "e32d425e20c6042eb29443b2e98a22646d3aadd35130bed9242895239f0551e7"
@@ -315,6 +395,11 @@
       "path": "dashboard/tests/test_ui.py",
       "bytes": 11546,
       "sha256": "dd7c92699779a38e9ab7d9b8834d0519adbfdc0c21729dce6d545e9599198b1c"
+    },
+    {
+      "path": "dashboard/tests/test_workspace_tools_ui.py",
+      "bytes": 21411,
+      "sha256": "53bead56e8d1033986ce268201de8042097bf838a2bc87dda681a4c09a151a58"
     },
     {
       "path": "dashboard/tests/ui-server.js",

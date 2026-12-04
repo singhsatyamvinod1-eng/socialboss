@@ -63,7 +63,7 @@ with sync_playwright() as playwright:
     page.route('http://socialboss.test/**', route_request)
     page.goto('http://socialboss.test/#feed')
     page.get_by_text('English comments only.', exact=True).wait_for()
-    page.locator('.reply-preferences summary').click()
+    page.locator('.feed-setup .reply-preferences summary').click()
     page.get_by_role('button', name='Check model', exact=True).click()
     expect(page.locator('#feed-model-status')).to_contain_text('gemma3:4b is ready on this device.')
     page.locator('#feed-max-posts').fill('2')

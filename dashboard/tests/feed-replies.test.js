@@ -257,6 +257,7 @@ test('existing custom interval and due date survive restart', async t => {
   service.settings.autoIntervalMinutes = 30;
   service.settings.autoLastAt = '2026-12-01T12:00:00.000Z';
   service.settings.autoNextAt = '2026-12-01T12:30:00.000Z';
+  delete service.settings.autoReadyAt;
   await fs.writeFile(path.join(root, 'feed-replies', 'settings.json'), JSON.stringify(service.settings));
   const restarted = new FeedReplies(root, automation, model); await restarted.initialize();
   assert.equal(restarted.settings.autoIntervalMinutes, 30);
@@ -404,6 +405,150 @@ test('legacy interrupted automatic run gets a persisted review pause reason on r
   assert.equal(restarted.settings.autoPaused, true);
   assert.equal(restarted.settings.autoPauseReason, 'interrupted');
   assert.equal(JSON.parse(await fs.readFile(path.join(root, 'feed-replies', 'settings.json'), 'utf8')).autoPauseReason, 'interrupted');
+});
+
+test('daily limit and quiet-hour settings validate and survive restart', async t => {
+  const { root, service, automation, model } = await fixture(t);
+  for (const value of [0, 501, 1.5, '30', null, true]) await assert.rejects(service.configure(['dance'], { autoDailyLimit: value }), { status: 400 });
+  for (const value of ['yes', 1, null]) await assert.rejects(service.configure(['dance'], { autoQuietEnabled: value }), { status: 400 });
+  for (const value of ['24:00', '9:00', '12:60', '', null]) await assert.rejects(service.configure(['dance'], { autoQuietStart: value }), { status: 400 });
+  for (const value of ['Not/A_Timezone', '+05:30', '', null]) await assert.rejects(service.configure(['dance'], { autoTimezone: value }), { status: 400 });
+  await assert.rejects(service.configure(['dance'], { autoQuietEnabled: true, autoQuietStart: '22:00', autoQuietEnd: '22:00' }), { status: 400 });
+  await service.configure(['dance'], { autoDailyLimit: 42, autoQuietEnabled: true, autoQuietStart: '21:30', autoQuietEnd: '08:15', autoTimezone: 'America/New_York' });
+  const restarted = new FeedReplies(root, automation, model); await restarted.initialize();
+  assert.equal(restarted.settings.autoDailyLimit, 42);
+  assert.equal(restarted.settings.autoQuietStart, '21:30');
+  assert.equal(restarted.settings.autoQuietEnd, '08:15');
+  assert.equal(restarted.settings.autoQuietEnabled, true);
+  assert.equal(restarted.settings.autoTimezone, 'America/New_York');
+});
+
+test('daily cap limits a partial cycle, survives receipt recovery, and resets at local midnight', async t => {
+  const { root, service, automation, model, calls } = await fixture(t);
+  let now = Date.parse('2026-12-04T18:29:00Z'); // 23:59 in India.
+  service.now = () => now;
+  await service.configure(['dance'], { autoEnabled: true, autoDailyLimit: 1, autoRepliesPerCycle: 3, autoTimezone: 'Asia/Kolkata' });
+  await service.autoTick();
+  assert.equal(calls.filter(call => call.job.action === 'reply').length, 1);
+  assert.equal(service.settings.autoBatchConfirmed, 1);
+  assert.equal(service.settings.autoTodayConfirmed, 1);
+  assert.equal(service.settings.autoDay, '2026-12-04');
+  assert.equal(service.settings.autoBlockedReason, 'daily_limit');
+  // A completed check still has its two-minute retry floor, beyond midnight in this case.
+  assert.equal(service.settings.autoNextAt, '2026-12-04T18:31:00.000Z');
+  await fs.unlink(path.join(root, 'feed-replies', 'automatic-confirmations.json'));
+  const restarted = new FeedReplies(root, automation, model); restarted.now = () => now; await restarted.initialize();
+  assert.equal(restarted.settings.autoTodayConfirmed, 1);
+  await restarted.autoTick();
+  assert.equal(calls.filter(call => call.job.action === 'reply').length, 1);
+  now = Date.parse('2026-12-04T18:30:00Z');
+  restarted.state();
+  assert.equal(restarted.settings.autoDay, '2026-12-05');
+  assert.equal(restarted.settings.autoTodayConfirmed, 0);
+  now = Date.parse(restarted.settings.autoNextAt);
+  await restarted.autoTick();
+  assert.equal(restarted.settings.autoBatchConfirmed, 2);
+  assert.equal(restarted.settings.autoTodayConfirmed, 1);
+  assert.equal(restarted.settings.autoBlockedReason, 'daily_limit');
+  assert.equal(restarted.settings.autoNextAt, '2026-12-05T18:30:00.000Z');
+  assert.equal(calls.filter(call => call.job.action === 'reply').length, 2);
+});
+
+test('daily counts follow timezone edits and include confirmed automatic sends only', async t => {
+  const { service, calls } = await fixture(t);
+  let now = Date.parse('2026-12-04T23:30:00Z');
+  service.now = () => now;
+  await service.start({ mode: 'send', maxPosts: 1, hashtags: ['dance'] }); await service.task;
+  assert.equal(service.settings.autoTodayConfirmed, 0);
+  await service.configure(['dance'], { autoEnabled: true, autoDailyLimit: 1, autoTimezone: 'UTC' });
+  await service.autoTick();
+  assert.equal(calls.filter(call => call.job.action === 'reply').length, 2);
+  assert.equal(service.settings.autoTodayConfirmed, 1);
+  assert.equal(service.settings.autoDay, '2026-12-04');
+  await service.configure(['dance'], { autoTimezone: 'Asia/Kolkata' });
+  assert.equal(service.settings.autoTodayConfirmed, 1);
+  assert.equal(service.settings.autoDay, '2026-12-05');
+});
+
+test('quiet hours block overnight and same-day windows, with end boundary allowed', async t => {
+  const { service, calls } = await fixture(t);
+  let now = Date.parse('2026-12-04T22:00:00Z');
+  service.now = () => now;
+  await service.configure(['dance'], { autoEnabled: true, autoQuietEnabled: true, autoQuietStart: '22:00', autoQuietEnd: '08:00', autoTimezone: 'UTC' });
+  await service.autoTick();
+  assert.equal(calls.length, 0);
+  assert.equal(service.settings.autoBlockedReason, 'quiet_hours');
+  assert.equal(service.settings.autoNextAt, '2026-12-05T08:00:00.000Z');
+  now = Date.parse(service.settings.autoNextAt);
+  await service.autoTick();
+  assert.equal(calls.filter(call => call.job.action === 'reply').length, 2);
+  now = Date.parse('2026-12-05T10:00:00Z');
+  await service.configure(['dance'], { autoQuietStart: '10:00', autoQuietEnd: '11:00' });
+  await service.autoTick();
+  assert.equal(service.settings.autoBlockedReason, 'quiet_hours');
+  assert.equal(service.settings.autoNextAt, '2026-12-05T11:00:00.000Z');
+  assert.equal(calls.filter(call => call.job.action === 'reply').length, 2);
+});
+
+test('quiet hours beginning during AI generation prevent submission and preserve cycle progress', async t => {
+  const { service, model, calls } = await fixture(t);
+  let now = Date.parse('2026-12-04T21:59:59Z');
+  service.now = () => now;
+  model.reply = async () => { now = Date.parse('2026-12-04T22:00:00Z'); return { text: 'Not sent during quiet hours' }; };
+  await service.configure(['dance'], { autoEnabled: true, autoQuietEnabled: true, autoTimezone: 'UTC' });
+  await service.autoTick();
+  assert.equal(calls.filter(call => call.job.action === 'reply').length, 0);
+  assert.equal(service.current.status, 'waiting');
+  assert.equal(service.current.items[0].status, 'draft');
+  assert.equal(service.settings.autoBatchConfirmed, 0);
+  assert.equal(service.settings.autoTodayConfirmed, 0);
+  assert.equal(service.settings.autoBlockedReason, 'quiet_hours');
+  assert.equal(service.settings.autoNextAt, '2026-12-05T08:00:00.000Z');
+});
+
+test('quiet-hour end uses real clock boundaries through daylight-saving changes', async t => {
+  const { service, calls } = await fixture(t);
+  let now = Date.parse('2026-11-01T05:30:00Z'); // First 01:30; clocks repeat 01:00.
+  service.now = () => now;
+  await service.configure(['dance'], { autoEnabled: true, autoQuietEnabled: true, autoQuietStart: '00:00', autoQuietEnd: '02:00', autoTimezone: 'America/New_York' });
+  await service.autoTick();
+  assert.equal(service.settings.autoNextAt, '2026-11-01T07:00:00.000Z');
+  now = Date.parse('2026-03-08T06:30:00Z'); // 01:30; 02:30 does not exist today.
+  await service.configure(['dance'], { autoQuietStart: '01:00', autoQuietEnd: '02:30', resumeAuto: true });
+  await service.autoTick();
+  assert.equal(service.settings.autoNextAt, '2026-03-08T07:00:00.000Z');
+  assert.equal(calls.length, 0);
+});
+
+test('retryable failures back off to thirty minutes, persist, and reset after a successful check', async t => {
+  const { root, service, automation, model } = await fixture(t);
+  let now = Date.parse('2026-12-04T12:00:00Z');
+  service.now = () => now;
+  model.status = async () => { throw new AppError('Model unavailable', 502); };
+  await service.configure(['dance'], { autoEnabled: true, autoTimezone: 'UTC' });
+  let active = service;
+  for (const [index, delay] of [2, 4, 8, 16, 30, 30].entries()) {
+    await active.autoTick();
+    assert.equal(active.settings.autoRetryAttempts, index + 1);
+    assert.equal(active.settings.autoRetryDelayMinutes, delay);
+    assert.equal(active.settings.autoBlockedReason, 'retry_wait');
+    assert.equal(Date.parse(active.settings.autoNextAt) - now, delay * 60_000);
+    assert.equal(active.settings.autoBatchConfirmed, 0);
+    assert.equal(active.settings.autoTodayConfirmed, 0);
+    if (index === 2) {
+      active = new FeedReplies(root, automation, model); active.now = () => now; await active.initialize();
+      assert.equal(active.settings.autoRetryAttempts, 3);
+      await active.autoTick();
+      assert.equal(active.settings.autoRetryAttempts, 3);
+    }
+    now = Date.parse(active.settings.autoNextAt);
+  }
+  model.status = async () => ({ ready: true });
+  await active.autoTick();
+  assert.equal(active.settings.autoRetryAttempts, 0);
+  assert.equal(active.settings.autoRetryDelayMinutes, 0);
+  assert.equal(active.settings.autoBlockedReason, null);
+  assert.equal(active.settings.autoBatchConfirmed, 2);
 });
 
 test('uncertain replies stop the batch and remain reserved', async t => {

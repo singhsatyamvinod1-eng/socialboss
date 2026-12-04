@@ -3,7 +3,7 @@
   const phoneOrigin = window.SOCIALBOSS_PHONE_ORIGIN;
   if (phoneOrigin && /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent) &&
       location.origin !== phoneOrigin) {
-    const view = /^#(?:overview|posts|stories|feed|history|analytics|accounts)$/.test(location.hash)
+    const view = /^#(?:overview|posts|stories|calendar|assistant|feed|history|analytics|accounts)$/.test(location.hash)
       ? location.hash : '';
     location.replace(`${phoneOrigin}/${view}`);
     return;
@@ -22,8 +22,11 @@
       folder: '<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M3 10h18"/>',
       plus: '<path d="M12 5v14M5 12h14"/>',
       clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+      calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18m-13 4h2m4 0h2m-8 3h2"/>',
+      sparkles: '<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Zm7 0v4m-2-2h4"/>',
       chart: '<path d="M3 3v18h18M7 16v-5m5 5V7m5 9V4"/>',
       settings: '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="18" r="2" fill="currentColor"/>',
+      gear: '<path d="M9.2 3.2 9.8 1h4.4l.6 2.2 1.8 1 2.2-.6 2.2 3.8-1.6 1.6v2l1.6 1.6-2.2 3.8-2.2-.6-1.8 1-.6 2.2H9.8l-.6-2.2-1.8-1-2.2.6L3 12.6 4.6 11V9L3 7.4l2.2-3.8 2.2.6 1.8-1Z" transform="translate(0 2)"/><circle cx="12" cy="12" r="3"/>',
       search: '<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',
       shield: '<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z"/><path d="m8 12 3 3 5-6"/>',
       close: '<path d="m6 6 12 12M6 18 18 6"/>',
@@ -58,12 +61,13 @@
       facebook: '<path d="M14 22v-9h3l.5-3.5H14V7.3c0-1 .3-1.7 1.8-1.7h1.9V2.5c-.3 0-1.5-.1-2.8-.1-2.8 0-4.6 1.7-4.6 4.7v2.4H7V13h3.3v9H14Z"/>',
       x: '<path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.4L5.5 22H2.3l7.9-9.1L2.5 2H9l4.5 6.8L18.9 2Zm-1.1 18h1.7L8.1 4H6.3l11.5 16Z"/>',
     };
-    const statusNames = { draft: 'Draft', scheduled: 'Scheduled', queued: 'Queued', publishing: 'Publishing', published: 'Published', awaiting_integration: 'Integration pending', failed: 'Failed', needs_attention: 'Needs attention', cancelled: 'Cancelled' };
+    const statusNames = { draft: 'Draft', scheduled: 'Scheduled', queued: 'Queued', publishing: 'Publishing', published: 'Published', awaiting_integration: 'Setup needed', failed: 'Failed', needs_attention: 'Check needed', missed: 'Missed schedule', cancelled: 'Cancelled' };
+    const replyStatusNames = { confirmed: 'Sent', draft: 'Preview', skipped: 'Skipped', pending: 'Checking delivery', checking_language: 'Checking comment', generating: 'Writing reply', failed_before_submit: 'Not sent', needs_attention: 'Check needed' };
     const canPublish = id => state.accounts.some(account => account.id === id && account.publishing);
     const badge = platform => `<span class="platform-badge ${escape(platform)}" aria-label="${escape(platformNames[platform])}">${platformMarks[platform] ? `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${platformMarks[platform]}</svg>` : icon(platform)}</span>`;
     const statusBadge = status => `<span class="badge ${escape(status)}">${status === 'published' ? '✓ ' : ''}${escape(statusNames[status] || status)}</span>`;
-    const editable = post => ['draft', 'scheduled', 'queued', 'awaiting_integration', 'failed', 'cancelled'].includes(post.status);
-    const cancellable = post => ['draft', 'scheduled', 'queued', 'awaiting_integration', 'failed'].includes(post.status);
+    const editable = post => ['draft', 'scheduled', 'queued', 'awaiting_integration', 'failed', 'cancelled', 'missed'].includes(post.status);
+    const cancellable = post => ['draft', 'scheduled', 'queued', 'awaiting_integration', 'failed', 'missed'].includes(post.status);
     const deletable = post => post.status !== 'publishing';
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     let state = { posts: [], accounts: [], token: null };
@@ -73,7 +77,7 @@
     let renderedMedia = null;
     let clearingSession = false, sessionToClear = null;
     let changingNetworkMode = false;
-    const listPages = { posts: 0, stories: 0, history: 0, feed: 0, analyticsPosts: 0, analyticsUpdates: 0 };
+    const listPages = { posts: 0, stories: 0, calendar: 0, recovery: 0, history: 0, feed: 0, analyticsPosts: 0, analyticsUpdates: 0 };
     const locked = $('#dashboard-locked');
     const shell = $('.app-shell');
     const isPhone = location.hostname.endsWith('.ts.net');
@@ -199,6 +203,90 @@
     }
     function localDate(date = new Date()) {
       return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    }
+    function dateTimeInZone(value, timezone = zone) {
+      try { new Intl.DateTimeFormat('en', { timeZone: timezone }).format(); } catch { timezone = zone; }
+      const parts = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value));
+      const get = name => parts.find(part => part.type === name)?.value;
+      return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` };
+    }
+    let calendarSelected = dateTimeInZone(new Date()).date;
+    let calendarMonth = calendarSelected.slice(0, 7);
+    function timezoneOptions(selected = zone) {
+      const zones = new Set([selected, zone, 'UTC', 'Asia/Kolkata', ...(Intl.supportedValuesOf?.('timeZone') || [])]);
+      return [...zones].sort().map(value => `<option value="${escape(value)}" ${value === selected ? 'selected' : ''}>${escape(value.replaceAll('_', ' '))}</option>`).join('');
+    }
+    $('#feed-auto-timezone').innerHTML = timezoneOptions('Asia/Kolkata');
+    for (const selector of ['#calendar-kind', '#calendar-status']) $(selector).addEventListener('change', () => { listPages.calendar = 0; renderCalendar(); });
+    function changeCalendarMonth(amount) {
+      const [year, month] = calendarMonth.split('-').map(Number);
+      calendarMonth = new Date(Date.UTC(year, month - 1 + amount, 1)).toISOString().slice(0, 7);
+      calendarSelected = calendarMonth + '-01'; listPages.calendar = 0; renderCalendar();
+    }
+    $('#calendar-prev').addEventListener('click', () => changeCalendarMonth(-1));
+    $('#calendar-next').addEventListener('click', () => changeCalendarMonth(1));
+    $('#calendar-today').addEventListener('click', () => { calendarSelected = dateTimeInZone(new Date()).date; calendarMonth = calendarSelected.slice(0, 7); listPages.calendar = 0; renderCalendar(); });
+    $('#calendar-grid').addEventListener('click', event => {
+      const day = event.target.closest('[data-calendar-day]');
+      if (!day) return;
+      calendarSelected = day.dataset.calendarDay; calendarMonth = calendarSelected.slice(0, 7); listPages.calendar = 0; renderCalendar();
+    });
+    $('#calendar-create').addEventListener('click', () => {
+      if (calendarSelected < dateTimeInZone(new Date()).date) return;
+      openComposer(null, 'schedule', $('#calendar-kind').value === 'story' ? 'story' : 'post');
+      if (calendarSelected > dateTimeInZone(new Date()).date) $('#schedule-date').value = calendarSelected;
+      updateComposer();
+    });
+    function renderCalendar() {
+      const [year, month] = calendarMonth.split('-').map(Number);
+      const start = new Date(Date.UTC(year, month - 1, 1));
+      const offset = (start.getUTCDay() + 6) % 7;
+      const kind = $('#calendar-kind').value, filter = $('#calendar-status').value;
+      const matching = state.posts.filter(post => (kind === 'all' || (post.placement === 'story' ? 'story' : 'post') === kind) &&
+        (filter === 'all' || (filter === 'attention' ? ['failed', 'needs_attention', 'missed'].includes(post.status) : post.status === filter)));
+      const groups = new Map();
+      for (const post of matching) {
+        const value = post.status === 'published' ? post.publishedAt || post.scheduledAt || post.createdAt : post.scheduledAt || post.createdAt;
+        if (!value || !Number.isFinite(Date.parse(value))) continue;
+        const day = dateTimeInZone(value).date;
+        if (!groups.has(day)) groups.set(day, []);
+        groups.get(day).push(post);
+      }
+      $('#calendar-month').textContent = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(start);
+      $('#calendar-zone').textContent = `Calendar times: ${zone}. Drafts appear on their creation date.`;
+      const today = dateTimeInZone(new Date()).date;
+      $('#calendar-create').disabled = calendarSelected < today;
+      $('#calendar-create').title = calendarSelected < today ? 'Choose today or a future date to plan content.' : '';
+      const focusedDay = document.activeElement?.dataset?.calendarDay;
+      const calendarMarkup = Array.from({ length: 42 }, (_, index) => {
+        const date = new Date(Date.UTC(year, month - 1, index - offset + 1));
+        const day = date.toISOString().slice(0, 10), items = groups.get(day) || [];
+        return `<button type="button" class="calendar-day ${day.slice(0, 7) !== calendarMonth ? 'outside-month' : ''} ${day === calendarSelected ? 'selected' : ''} ${day === today ? 'is-today' : ''}" data-calendar-day="${day}" aria-pressed="${day === calendarSelected}" aria-label="${escape(formatDate(day + 'T12:00:00Z', false, 'UTC'))}: ${items.length} items"><span class="calendar-day-number">${date.getUTCDate()}</span>${items.length ? `<span class="calendar-item-count">${items.length} <span>items</span></span><span class="calendar-day-previews">${items.slice(0, 2).map(post => `<span class="calendar-event ${escape(post.status)}">${escape(platformNames[post.platform])} · ${escape(post.placement === 'story' ? 'Story' : 'Post')}</span>`).join('')}${items.length > 2 ? `<span>+${items.length - 2} more</span>` : ''}</span>` : ''}</button>`;
+      }).join('');
+      if ($('#calendar-grid').dataset.markup !== calendarMarkup) {
+        $('#calendar-grid').innerHTML = calendarMarkup;
+        $('#calendar-grid').dataset.markup = calendarMarkup;
+        if (focusedDay) $(`[data-calendar-day="${focusedDay}"]`)?.focus({ preventScroll: true });
+      }
+      const selected = groups.get(calendarSelected) || [];
+      $('#calendar-day-title').textContent = formatDate(calendarSelected + 'T12:00:00Z', false, 'UTC');
+      $('#calendar-day-summary').textContent = selected.length ? `${selected.length} ${selected.length === 1 ? 'item' : 'items'} · Open an item to review or reschedule.` : calendarSelected < today ? 'No saved content on this day. Choose today or a future date to plan content.' : 'Nothing planned here. Use Plan content to add a post or story.';
+      $('#calendar-day-items').innerHTML = pagedList(selected, 'calendar', 6, post => postRow({ ...post, timezone: zone }));
+    }
+    function renderRecovery() {
+      const tasks = state.posts.filter(post => ['failed', 'needs_attention', 'missed', 'awaiting_integration'].includes(post.status)).map(post => ({
+        title: (post.text || (post.placement === 'story' ? 'Media story' : 'Media post')).slice(0, 100),
+        tag: statusNames[post.status], status: post.status, platform: post.platform,
+        message: post.status === 'missed' ? 'The planned time passed. Choose a new time before sharing.' : post.status === 'needs_attention' ? 'Check the platform first. This content may already have been shared.' : post.status === 'awaiting_integration' ? 'Finish account setup before sharing this content.' : 'This attempt did not finish. Review the details before trying again.',
+        at: post.updatedAt || post.createdAt, action: `<button class="button secondary small" type="button" data-details="${escape(post.id)}">Review ${post.placement === 'story' ? 'story' : 'post'}</button>`,
+      }));
+      if (state.feedSettings?.autoEnabled && state.feedSettings.autoPaused) tasks.push({ title: 'Automatic replies', tag: state.feedSettings.autoPauseReason === 'stopped' ? 'Paused' : 'Check needed', status: 'needs_attention', message: state.feedSettings.autoPauseReason === 'stopped' ? 'Your progress is saved. Resume the schedule when you are ready.' : 'Check the pending reply, then resume without losing your successful count.', at: state.feedSettings.autoLastAt, action: '<a class="button secondary small" href="#feed">Review schedule</a>' });
+      for (const account of visibleAccounts().filter(account => ['expired', 'invalid'].includes(account.session))) tasks.push({ title: `${account.name} connection`, tag: 'Reconnect', status: 'needs_attention', platform: account.id, message: 'The saved login needs another sign-in before live actions can continue.', at: account.lastSaved, action: '<a class="button secondary small" href="#accounts">Open Accounts</a>' });
+      if (state.analytics?.sync?.status === 'failed') tasks.push({ title: 'Analytics check', tag: 'Check needed', status: 'needs_attention', message: 'The latest check stopped. Your previous results are still saved.', at: state.analytics.sync.finishedAt, action: '<a class="button secondary small" href="#analytics">Review analytics</a>' });
+      $('#recovery-panel').hidden = !tasks.length;
+      $('#recovery-summary').textContent = `${tasks.length} ${tasks.length === 1 ? 'task needs' : 'tasks need'} your attention. Each one has a clear next step.`;
+      $('#recovery-list').innerHTML = pagedList(tasks, 'recovery', 4, task => `<article class="recovery-task"><div class="recovery-task-heading">${task.platform ? badge(task.platform) : icon('clock')}<strong>${escape(task.title)}</strong><span class="badge ${escape(task.status)}">${escape(task.tag)}</span></div><p>${escape(task.message)}</p><div class="recovery-task-foot"><span class="activity-times">${activityTime(task.at, 'Last activity')}</span>${task.action}</div></article>`);
+      document.title = tasks.length ? `(${tasks.length}) Socialboss — Your social workspace` : 'Socialboss — Your social workspace';
     }
     function empty(title, description, action = true) {
       return `<div class="empty-state">${icon('layers')}<h3>${escape(title)}</h3><p>${escape(description)}</p>${action ? '<button class="button secondary small new-post" type="button">Create your first post</button>' : ''}</div>`;
@@ -341,10 +429,10 @@
       const regularPosts = state.posts.filter(post => post.placement !== 'story');
       const stories = state.posts.filter(post => post.placement === 'story');
       $('#nav-post-count').textContent = regularPosts.length;
-      const attention = regularPosts.filter(post => ['failed', 'needs_attention'].includes(post.status)).length;
+      const attention = regularPosts.filter(post => ['failed', 'needs_attention', 'missed'].includes(post.status)).length;
       $('#overview-attention').hidden = !attention;
       $('#overview-attention-text').textContent = `${attention} ${attention === 1 ? 'post needs' : 'posts need'} attention`;
-      const storyAttention = stories.filter(post => ['failed', 'needs_attention'].includes(post.status)).length;
+      const storyAttention = stories.filter(post => ['failed', 'needs_attention', 'missed'].includes(post.status)).length;
       $('#overview-story-attention').hidden = !storyAttention;
       $('#overview-story-attention-text').textContent = `${storyAttention} ${storyAttention === 1 ? 'story needs' : 'stories need'} attention`;
       const counts = [
@@ -362,8 +450,13 @@
       $('#recent-posts').innerHTML = regularPosts.length ? regularPosts.slice(0, 4).map(postRow).join('') : empty('Your next chapter starts here.', 'Write a thought, add an image, and give it a place in your calendar.');
       $('#channel-summary').innerHTML = accounts.map(account => `<div class="channel-row">${badge(account.id)}<div><p class="channel-name">${escape(account.name)}</p><p class="channel-subtitle">${account.id === 'outlook' ? 'Email' : account.publishing ? 'Posts and updates' : account.login ? 'Connect to use' : 'Coming later'}</p></div><span class="channel-status ${account.session === 'saved' ? 'ready' : ''}">${escape(accountStatus(account))}</span></div>`).join('');
       renderPosts();
+      renderCalendar();
+      renderRecovery();
+      renderAssistantContext();
+      if (currentView === 'assistant') void loadAssistant();
       $('#story-list').innerHTML = stories.length ? pagedList(stories, 'stories', 8, postRow) : empty('No stories yet.', 'Create a Story for Facebook or Instagram.', false);
       $('#accounts-grid').innerHTML = accounts.map(accountCard).join('');
+      renderBackupControls();
       $('#account-result').hidden = !state.accountResult;
       if (state.accountResult) {
         $('#account-result').innerHTML = `<span>${escape(state.accountResult.message)}</span><div class="activity-times">${activityTime(state.accountResult.at, 'Updated')}</div>`;
@@ -377,16 +470,20 @@
     function renderPosts() {
       const search = $('#post-search').value.toLowerCase();
       const platform = $('#platform-filter').value, status = $('#status-filter').value;
-      const posts = state.posts.filter(post => post.placement !== 'story' && (!search || post.text.toLowerCase().includes(search)) && (platform === 'all' || post.platform === platform) && (status === 'all' || (status === 'attention' ? ['failed', 'needs_attention'].includes(post.status) : post.status === status)));
+      const posts = state.posts.filter(post => post.placement !== 'story' && (!search || post.text.toLowerCase().includes(search)) && (platform === 'all' || post.platform === platform) && (status === 'all' || (status === 'attention' ? ['failed', 'needs_attention', 'missed'].includes(post.status) : post.status === status)));
       $('#all-posts').innerHTML = posts.length ? pagedList(posts, 'posts', 8, postRow) : state.posts.some(post => post.placement !== 'story') ? empty('Nothing here just yet.', 'Try another search or change your filters.', false) : empty('No posts yet.', 'Create a draft or schedule your first post. Stories are in Meta stories.');
       $('#library-count').textContent = `${posts.length} ${posts.length === 1 ? 'post' : 'posts'} · Each platform has a separate record`;
     }
+    let refreshRevision = 0;
     async function refresh() {
       if (!workerConnected) return false;
+      const revision = ++refreshRevision;
       try {
         const previous = state.posts.find(post => post.id === detailsId);
         const wasOffline = state.offline;
-        state = await api('/api/state');
+        const nextState = await api('/api/state');
+        if (revision !== refreshRevision) return true;
+        state = nextState;
         setDashboardLocked(false);
         $('#connect-local-worker').hidden = true;
         $('#offline-banner').hidden = true;
@@ -400,6 +497,7 @@
             $('#details-dialog').dataset.offline !== String(Boolean(state.offline)))) showDetails(detailsId);
         return true;
       } catch (error) {
+        if (revision !== refreshRevision) return false;
         if (error.status === 401) {
           state = { posts: [], accounts: [], token: null };
           const storage = $('#storage-root');
@@ -433,15 +531,351 @@
       } catch (error) { toast(error.message, true); }
       finally { changingNetworkMode = false; $('#network-mode-toggle').disabled = false; }
     });
+    let contentBackupBusy = '', contentBackupArchive = null, contentBackupPreview = null;
+    function contentBackupRequirements() {
+      const requirements = [];
+      if (state.offline !== true) requirements.push('Turn on Offline mode in Accounts.');
+      if (state.feedSettings?.autoEnabled) requirements.push('Turn off Automatic replies in Feed replies and save.');
+      if (state.analytics?.autoSync?.enabled) requirements.push('Turn off automatic collection in Analytics and save.');
+      if (state.worker || state.feedReplies?.status === 'running' || state.analytics?.sync?.status === 'running' ||
+          state.commentHistory?.check?.status === 'running' || state.accounts?.some(account => account.session === 'connecting')) {
+        requirements.push('Wait for the current task to finish.');
+      }
+      return requirements;
+    }
+    function renderBackupControls() {
+      const supported = state.features?.backup === true;
+      $('#download-content-backup').disabled = !supported || Boolean(contentBackupBusy);
+      $('#choose-content-backup').disabled = !supported || Boolean(contentBackupBusy);
+      $('#content-backup-file').disabled = !supported || Boolean(contentBackupBusy);
+      $('#download-content-backup').innerHTML = `${icon('download')}${contentBackupBusy === 'export' ? 'Preparing backup…' : 'Download backup'}`;
+      $('#choose-content-backup').innerHTML = `${icon('upload')}${contentBackupBusy === 'preview' ? 'Checking backup…' : 'Preview restore'}`;
+      $('#content-backup-panel').setAttribute('aria-busy', String(Boolean(contentBackupBusy)));
+      if (!supported) $('#content-backup-status').textContent = 'Restart Socialboss to enable workspace backups.';
+      const requirements = contentBackupRequirements();
+      $('#backup-requirements').textContent = requirements.length
+        ? `Before restoring: ${requirements.join(' ')}`
+        : 'Ready to restore. Offline mode is on and automatic actions are off.';
+      $('#confirm-content-restore').disabled = !supported || Boolean(contentBackupBusy) || !contentBackupPreview?.canRestore || requirements.length > 0;
+      $('#confirm-content-restore').textContent = contentBackupBusy === 'restore' ? 'Restoring…' : 'Restore backup';
+      $$('[data-dismiss-backup]').forEach(button => { button.disabled = contentBackupBusy === 'restore'; });
+      $('#backup-dialog').setAttribute('aria-busy', String(contentBackupBusy === 'restore'));
+    }
+    $('#download-content-backup').addEventListener('click', async () => {
+      if (contentBackupBusy || $('#download-content-backup').disabled) return;
+      contentBackupBusy = 'export'; renderBackupControls();
+      $('#content-backup-status').textContent = 'Preparing your backup…';
+      try {
+        const archive = await api('/api/backup/export');
+        const href = URL.createObjectURL(new Blob([JSON.stringify(archive)], { type: 'application/json' }));
+        const link = document.createElement('a');
+        link.href = href;
+        link.download = `socialboss-backup-${localDate()}.json`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(href), 30_000);
+        $('#content-backup-status').textContent = 'Backup download started. Store it somewhere safe.';
+      } catch (error) { $('#content-backup-status').textContent = error.message; }
+      finally { contentBackupBusy = ''; renderBackupControls(); }
+    });
+    $('#choose-content-backup').addEventListener('click', () => {
+      if (!contentBackupBusy) $('#content-backup-file').click();
+    });
+    $('#content-backup-file').addEventListener('change', async () => {
+      const file = $('#content-backup-file').files?.[0];
+      if (!file || contentBackupBusy) return;
+      contentBackupBusy = 'preview'; contentBackupArchive = null; contentBackupPreview = null;
+      $('#content-backup-status').textContent = 'Checking the selected backup…'; renderBackupControls();
+      try {
+        if (file.size > 50 * 1024 ** 2) throw new Error('Choose a backup that is 50 MB or smaller.');
+        let archive;
+        try { archive = JSON.parse(await file.text()); }
+        catch { throw new Error('Choose a valid Socialboss JSON backup.'); }
+        const preview = await api('/api/backup/preview', 'POST', { backup: archive });
+        contentBackupArchive = archive; contentBackupPreview = preview;
+        const size = preview.totalBytes >= 1024 ** 2 ? `${(preview.totalBytes / 1024 ** 2).toFixed(1)} MB` : `${Math.ceil(preview.totalBytes / 1024)} KB`;
+        $('#backup-preview-summary').innerHTML = `<dt>Created</dt><dd>${escape(formatDate(preview.createdAt, true))}</dd><dt>Content</dt><dd>${escape(preview.postCount)} ${preview.postCount === 1 ? 'post' : 'posts'} · ${escape(preview.fileCount)} ${preview.fileCount === 1 ? 'file' : 'files'} · ${escape(size)}</dd>`;
+        $('#backup-conflicts').hidden = !preview.conflictCount;
+        $('#backup-conflicts').innerHTML = preview.conflictCount
+          ? `<strong>${escape(preview.conflictCount)} existing files or records conflict with this backup.</strong><p>Restore is blocked to protect your current workspace.</p><ul>${(preview.conflicts || []).map(name => `<li>${escape(name)}</li>`).join('')}</ul>` : '';
+        $('#backup-restore-error').hidden = true;
+        $('#backup-restore-error').textContent = '';
+        $('#content-backup-status').textContent = preview.fileCount ? 'Backup checked. Review the details before restoring.' : 'This backup has no content to restore.';
+        openDialog($('#backup-dialog'));
+      } catch (error) { $('#content-backup-status').textContent = error.message; }
+      finally { contentBackupBusy = ''; $('#content-backup-file').value = ''; renderBackupControls(); }
+    });
+    $$('[data-dismiss-backup]').forEach(button => button.addEventListener('click', () => {
+      if (contentBackupBusy !== 'restore') closeDialog($('#backup-dialog'));
+    }));
+    $('#backup-dialog').addEventListener('cancel', event => { if (contentBackupBusy === 'restore') event.preventDefault(); });
+    $('#backup-dialog').addEventListener('close', () => {
+      contentBackupArchive = null; contentBackupPreview = null; renderBackupControls();
+    });
+    $('#confirm-content-restore').addEventListener('click', async () => {
+      if ($('#confirm-content-restore').disabled || !contentBackupArchive || contentBackupRequirements().length) return;
+      contentBackupBusy = 'restore'; $('#backup-restore-error').hidden = true; renderBackupControls();
+      try {
+        const result = await api('/api/backup/restore', 'POST', { backup: contentBackupArchive, confirm: true });
+        closeDialog($('#backup-dialog'));
+        $('#content-backup-status').textContent = `${result.restored} files restored. ${result.message}`;
+        toast('Backup restored. Automatic actions remain off.');
+        await refresh();
+      } catch (error) {
+        $('#backup-restore-error').textContent = error.message;
+        $('#backup-restore-error').hidden = false;
+      } finally { contentBackupBusy = ''; renderBackupControls(); }
+    });
     function navigate() {
       const previousView = currentView;
-      currentView = ['overview', 'posts', 'stories', 'accounts', 'feed', 'history', 'analytics'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
+      currentView = ['overview', 'posts', 'stories', 'calendar', 'assistant', 'accounts', 'feed', 'history', 'analytics'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
       $$('.view').forEach(element => { element.hidden = element.id !== `view-${currentView}`; });
       $$('nav a').forEach(element => { element.classList.toggle('active', element.dataset.view === currentView); element.setAttribute('aria-current', element.dataset.view === currentView ? 'page' : 'false'); });
       $('#breadcrumb-view').textContent = currentView === 'feed' ? 'Feed replies' : currentView === 'history' ? 'Comment history' : currentView[0].toUpperCase() + currentView.slice(1);
       if (previousView !== currentView) window.scrollTo({ top: 0, behavior: 'instant' });
       if (currentView === 'analytics') { if (analyticsError) analyticsKey = null; renderAnalytics(); }
+      if (currentView === 'assistant') { renderAssistantContext(); void loadAssistant(); }
     }
+    $('.sidebar nav').addEventListener('focusin', event => {
+      if (innerWidth <= 520) event.target.closest('a')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    let assistantLoaded = false, assistantLoading = false, assistantBusy = false, assistantBrandDirty = false;
+    let assistantBrandRevision = 0;
+    let assistantMessages = [];
+    let assistantPrompts = [], assistantWorkspace = null, savingAssistantPrompt = false, assistantPromptRevision = 0;
+    let assistantProvider = { provider: 'auto', effectiveProvider: 'local', configured: false, cloudConsent: false }, assistantProviderLoaded = false;
+    let assistantProviderLoading = false, assistantProviderBusy = false, assistantProviderDirty = false, assistantProviderRevision = 0;
+    const brandFields = { name: '#assistant-brand-name', about: '#assistant-brand-about', tone: '#assistant-brand-tone', rules: '#assistant-brand-rules' };
+    Object.values(brandFields).forEach(selector => $(selector).addEventListener('input', () => { assistantBrandDirty = true; assistantBrandRevision++; $('#assistant-brand-status').textContent = 'Unsaved brand instructions.'; }));
+    function renderAssistantContext() {
+      const selected = $('#assistant-context-post').value;
+      const posts = state.posts.filter(post => editable(post) || (post.status === 'published' && post.placement !== 'story'));
+      const markup = '<option value="">General workspace</option>' + posts.map(post => `<option value="${escape(post.id)}">${escape(platformNames[post.platform])} · ${escape(statusNames[post.status])} · ${escape((post.text || 'Media post').slice(0, 80))}</option>`).join('');
+      if ($('#assistant-context-post').dataset.markup !== markup) {
+        $('#assistant-context-post').innerHTML = markup;
+        $('#assistant-context-post').dataset.markup = markup;
+        if (posts.some(post => post.id === selected)) $('#assistant-context-post').value = selected;
+      }
+      $('#assistant-send').disabled = assistantBusy || !state.features?.assistant;
+      renderAssistantProvider();
+      $('.assistant-welcome')?.classList.toggle('thinking', assistantBusy);
+    }
+    function renderAssistantProvider() {
+      const busy = assistantProviderBusy || assistantBusy;
+      $('#assistant-cloud-consent').required = Boolean($('#assistant-api-key').value.trim());
+      $('#assistant-provider-label').textContent = `Automatic · ${!state.offline && (assistantProvider.effectiveProvider || assistantProvider.provider) === 'gemini' ? 'Gemini' : 'Local'}`;
+      $('#assistant-api-key').placeholder = assistantProvider.configured ? 'Key saved · paste only to replace it' : 'Paste your key here';
+      $('#assistant-provider-save').disabled = busy || !state.features?.assistant;
+      $('#assistant-provider-test').disabled = busy || assistantProviderDirty || !assistantProviderLoaded;
+      $('#assistant-provider-remove').hidden = !assistantProvider.configured;
+      $('#assistant-provider-remove').disabled = busy;
+      $('#close-assistant-provider').disabled = assistantProviderBusy;
+      $('#assistant-send').disabled = assistantBusy || assistantProviderBusy || !state.features?.assistant;
+    }
+    async function loadAssistantProvider() {
+      if (assistantProviderLoading || assistantProviderLoaded || !state.features?.assistant) return;
+      assistantProviderLoading = true;
+      const revision = assistantProviderRevision;
+      try {
+        const result = await api('/api/assistant/provider');
+        if (revision !== assistantProviderRevision) return;
+        assistantProvider = result; assistantProviderLoaded = true;
+        if (!assistantProviderDirty) {
+          $('#assistant-cloud-consent').checked = Boolean(result.cloudConsent);
+        }
+        $('#assistant-provider-status').textContent = result.warning || (result.configured ? 'Automatic switching is ready. Socialboss uses local AI whenever Gemini is unavailable.' : 'Local AI is ready. Add a free-tier Gemini key for automatic cloud assistance.');
+      } catch (error) { $('#assistant-provider-status').textContent = error.message; }
+      finally { assistantProviderLoading = false; renderAssistantProvider(); }
+    }
+    ['#assistant-provider', '#assistant-api-key', '#assistant-cloud-consent'].forEach(selector => $(selector).addEventListener('input', () => {
+      assistantProviderDirty = true; assistantProviderRevision++;
+      $('#assistant-provider-status').textContent = 'Unsaved connection changes.';
+      renderAssistantProvider();
+    }));
+    $('#open-assistant-provider').addEventListener('click', () => {
+      openDialog($('#assistant-provider-settings'));
+      void loadAssistantProvider();
+    });
+    $('#close-assistant-provider').addEventListener('click', () => {
+      if (!assistantProviderBusy) closeDialog($('#assistant-provider-settings'));
+    });
+    $('#assistant-provider-settings').addEventListener('cancel', event => { if (assistantProviderBusy) event.preventDefault(); });
+    $('#assistant-provider-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      if (assistantProviderBusy || assistantBusy) return;
+      const apiKey = $('#assistant-api-key').value.trim();
+      const revision = ++assistantProviderRevision;
+      assistantProviderBusy = true; renderAssistantProvider();
+      try {
+        const result = await api('/api/assistant/provider', 'PUT', { provider: 'auto', cloudConsent: $('#assistant-cloud-consent').checked, ...(apiKey ? { apiKey } : {}) });
+        assistantProvider = result; assistantProviderLoaded = true;
+        if ($('#assistant-api-key').value.trim() === apiKey) $('#assistant-api-key').value = '';
+        assistantProviderDirty = revision !== assistantProviderRevision;
+        $('#assistant-provider-status').textContent = assistantProviderDirty ? 'Previous settings saved. Save again to include your newest changes.' : result.configured && result.cloudConsent ? 'Saved. Socialboss will switch automatically between Gemini and local AI.' : 'Automatic mode is ready using local AI.';
+        if (!assistantProviderDirty) $('#assistant-cloud-consent').checked = Boolean(result.cloudConsent);
+        $('#assistant-chat-status').textContent = 'Review before sharing.';
+      } catch (error) { $('#assistant-provider-status').textContent = error.message; }
+      finally { assistantProviderBusy = false; renderAssistantProvider(); }
+    });
+    $('#assistant-provider-test').addEventListener('click', async () => {
+      if ($('#assistant-provider-test').disabled) return;
+      assistantProviderBusy = true; renderAssistantProvider();
+      $('#assistant-provider-status').textContent = 'Testing with a short message…';
+      try {
+        const result = await api('/api/assistant/provider/test', 'POST', {});
+        if (['local', 'gemini'].includes(result.provider)) assistantProvider.effectiveProvider = result.provider;
+        $('#assistant-provider-status').textContent = `${result.provider === 'gemini' ? 'Gemini' : 'Local AI'} is ready. Checked ${formatDate(result.checkedAt, true)}.`;
+      } catch (error) { $('#assistant-provider-status').textContent = error.message; }
+      finally { assistantProviderBusy = false; renderAssistantProvider(); }
+    });
+    $('#assistant-provider-remove').addEventListener('click', async () => {
+      if (assistantProviderBusy || assistantBusy) return;
+      assistantProviderBusy = true; const revision = ++assistantProviderRevision; renderAssistantProvider();
+      try {
+        assistantProvider = await api('/api/assistant/provider/key', 'DELETE'); assistantProviderLoaded = true;
+        if (revision === assistantProviderRevision) {
+          $('#assistant-api-key').value = ''; $('#assistant-cloud-consent').checked = false; assistantProviderDirty = false;
+        }
+        $('#assistant-provider-status').textContent = 'Saved key removed. Local AI is active.';
+        $('#assistant-chat-status').textContent = 'Review before sharing.';
+      } catch (error) { $('#assistant-provider-status').textContent = error.message; }
+      finally { assistantProviderBusy = false; renderAssistantProvider(); }
+    });
+    function renderAssistantPrompts() {
+      $('#assistant-prompt-count').textContent = assistantPrompts.length;
+      $('#assistant-saved-prompts').innerHTML = assistantPrompts.length ? assistantPrompts.map(prompt => `<div class="assistant-saved-prompt"><button type="button" data-use-assistant-prompt="${escape(prompt.id)}"><strong>${escape(prompt.title)}</strong><span>${escape(prompt.prompt.slice(0, 130))}</span></button><button type="button" class="icon-button" data-delete-assistant-prompt="${escape(prompt.id)}" aria-label="Delete saved prompt: ${escape(prompt.title)}" title="Delete saved prompt">${icon('trash')}</button></div>`).join('') : '<p class="field-hint">Save a prompt you use often. It will be ready here next time.</p>';
+    }
+    async function loadAssistant() {
+      void loadAssistantProvider();
+      if (assistantLoaded || assistantLoading || !state.features?.assistant) return;
+      assistantLoading = true;
+      const requestedRevision = assistantBrandRevision;
+      const requestedPromptRevision = assistantPromptRevision;
+      try {
+        const data = await api('/api/assistant');
+        if (!assistantBrandDirty && requestedRevision === assistantBrandRevision) Object.entries(brandFields).forEach(([key, selector]) => { $(selector).value = data.brand?.[key] || ''; });
+        if (data.warning) $('#assistant-brand-status').textContent = data.warning;
+        assistantWorkspace = data.workspace || null;
+        if (requestedPromptRevision === assistantPromptRevision) { assistantPrompts = data.prompts || []; renderAssistantPrompts(); }
+        renderAssistantContext();
+        if (requestedRevision === assistantBrandRevision) $('#assistant-brand-source').textContent = data.workspace?.brandSource === 'saved_brand' ? 'Your saved IDSSPL instructions guide every draft.' : 'Uses your linked profiles and saved Socialboss information. Add anything else you want it to remember.';
+        if (data.workspace?.suggestions?.length) $('.assistant-suggestions').innerHTML = data.workspace.suggestions.slice(0, 4).map(item => `<button type="button" data-assistant-prompt="${escape(item.prompt)}">${escape(item.title)}</button>`).join('');
+        if (!assistantBusy) $('#assistant-chat-status').textContent = 'Review before sharing.';
+        assistantLoaded = true;
+      } catch (error) { $('#assistant-chat-status').textContent = error.message; }
+      finally { assistantLoading = false; }
+    }
+    function renderAssistantMessages() {
+      $('#assistant-messages').innerHTML = assistantMessages.map((item, index) => {
+        const proposal = item.proposal;
+        return `<article class="assistant-message ${item.role}"><div class="assistant-message-meta"><strong>${item.role === 'user' ? 'You' : 'Socialboss AI'}</strong>${activityTime(item.createdAt, '')}${item.role !== 'user' && item.provider ? `<span class="assistant-answer-source" title="${escape(item.model || 'Saved workspace data')}">${item.provider === 'gemini' ? 'Gemini' : item.provider === 'local' ? 'Local AI' : 'Your workspace'}</span>` : ''}</div><p>${escape(item.message)}</p>${proposal ? `<div class="assistant-proposal"><div class="assistant-proposal-tags"><span class="badge draft">${proposal.kind === 'reply' ? 'Reply draft' : proposal.delivery === 'schedule' ? 'Schedule proposal' : 'Content draft'}</span>${(proposal.platforms || [proposal.platform]).map(platform => badge(platform) + `<span>${escape(platformNames[platform])}</span>`).join('')}</div>${proposal.kind === 'reply' ? `<p class="field-hint">Reply to ${escape(proposal.target?.author || 'the selected comment')}: ${escape(proposal.target?.text)}</p>` : `<p class="field-hint">${proposal.placement === 'story' ? 'Meta story · Add your photo or video in the editor.' : 'Post'}${proposal.scheduledLocal ? ` · ${escape(proposal.scheduledLocal.replace('T', ' '))} · ${escape(proposal.timezone)}` : ''}</p>`}<p class="assistant-proposal-caption">${escape(proposal.caption || proposal.text)}</p><div class="assistant-proposal-actions"><button type="button" class="button primary small" data-assistant-review="${index}">${icon('eye')}Review ${proposal.kind === 'reply' ? 'reply' : 'in editor'}</button><span class="field-hint">Nothing has been sent.</span></div></div>` : ''}</article>`;
+      }).join('');
+      $('#assistant-messages').scrollTop = $('#assistant-messages').scrollHeight;
+    }
+    $('#assistant-brand-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = $('#assistant-save-brand'); if (button.disabled) return;
+      button.disabled = true;
+      const savedRevision = ++assistantBrandRevision;
+      try {
+        await api('/api/assistant/brand', 'PUT', Object.fromEntries(Object.entries(brandFields).map(([key, selector]) => [key, $(selector).value.trim()])));
+        assistantBrandDirty = savedRevision !== assistantBrandRevision; assistantLoaded = true;
+        $('#assistant-brand-source').textContent = 'Your saved IDSSPL instructions guide every draft.';
+        $('#assistant-brand-status').textContent = assistantBrandDirty ? 'Previous version saved. Save again to include your newest edits.' : 'Saved. These instructions will guide your next request.';
+      } catch (error) { $('#assistant-brand-status').textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+    $('.assistant-suggestions').addEventListener('click', event => {
+      const button = event.target.closest('[data-assistant-prompt]'); if (!button) return;
+      $('#assistant-message').value = button.dataset.assistantPrompt; $('#assistant-message').focus();
+    });
+    $('#assistant-chat-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const message = $('#assistant-message').value.trim();
+      if (assistantBusy || assistantProviderBusy || $('#assistant-send').disabled || !message || !state.features?.assistant) return;
+      const history = assistantMessages.slice(-6).map(item => ({ role: item.role === 'user' ? 'user' : 'assistant', content: (item.message + (item.proposal ? '\nDraft proposal: ' + JSON.stringify(item.proposal) : '')).slice(0, 2000) }));
+      assistantBusy = true; renderAssistantContext();
+      assistantMessages = [...assistantMessages.slice(-18), { role: 'user', message, createdAt: new Date().toISOString() }]; renderAssistantMessages();
+      $('#assistant-chat-status').textContent = 'Socialboss is choosing the available AI and thinking…';
+      try {
+        const result = await api('/api/assistant/chat', 'POST', { message, postId: $('#assistant-context-post').value || undefined, history });
+        assistantMessages.push({ ...result, role: 'bot' }); renderAssistantMessages();
+        if (['local', 'gemini'].includes(result.provider)) { assistantProvider.effectiveProvider = result.provider; renderAssistantProvider(); }
+        if ($('#assistant-message').value.trim() === message) $('#assistant-message').value = '';
+        $('#assistant-chat-status').textContent = 'Ready. Review any proposal before sharing.';
+      } catch (error) { $('#assistant-chat-status').textContent = error.message; }
+      finally { assistantBusy = false; renderAssistantContext(); }
+    });
+    $('#assistant-save-prompt').addEventListener('click', () => {
+      if (savingAssistantPrompt) return;
+      const message = $('#assistant-message').value.trim() || assistantMessages.filter(item => item.role === 'user').at(-1)?.message;
+      if (!message) return toast('Write a prompt first, then save it here.', true);
+      if (assistantPrompts.length >= 12) return toast('You have 12 saved prompts. Remove one before adding another.', true);
+      $('#assistant-prompt-name').value = message.slice(0, 60);
+      $('#assistant-prompt-text').value = message.slice(0, 2000);
+      $('#assistant-prompt-error').textContent = '';
+      openDialog($('#assistant-prompt-dialog'));
+    });
+    $('#close-assistant-prompt').addEventListener('click', () => { if (!savingAssistantPrompt) closeDialog($('#assistant-prompt-dialog')); });
+    $('#assistant-prompt-dialog').addEventListener('cancel', event => { if (savingAssistantPrompt) event.preventDefault(); });
+    $('#assistant-prompt-form').addEventListener('submit', async event => {
+      event.preventDefault(); if (savingAssistantPrompt) return;
+      savingAssistantPrompt = true; assistantPromptRevision++; $('#confirm-assistant-prompt').disabled = true; $('#close-assistant-prompt').disabled = true;
+      try {
+        const result = await api('/api/assistant/prompts', 'POST', { title: $('#assistant-prompt-name').value.trim(), prompt: $('#assistant-prompt-text').value.trim() });
+        assistantPrompts = result.prompts || []; renderAssistantPrompts();
+        closeDialog($('#assistant-prompt-dialog')); toast('Prompt saved. Find it in Saved prompts.');
+      } catch (error) { $('#assistant-prompt-error').textContent = error.message; }
+      finally { savingAssistantPrompt = false; $('#confirm-assistant-prompt').disabled = false; $('#close-assistant-prompt').disabled = false; }
+    });
+    $('#assistant-saved-prompts').addEventListener('click', async event => {
+      const use = event.target.closest('[data-use-assistant-prompt]');
+      if (use) {
+        const prompt = assistantPrompts.find(item => item.id === use.dataset.useAssistantPrompt);
+        if (prompt) { $('#assistant-message').value = prompt.prompt; $('#assistant-message').focus(); }
+        return;
+      }
+      const remove = event.target.closest('[data-delete-assistant-prompt]'); if (!remove || remove.disabled || savingAssistantPrompt) return;
+      savingAssistantPrompt = true; assistantPromptRevision++; remove.disabled = true;
+      try {
+        const result = await api(`/api/assistant/prompts/${encodeURIComponent(remove.dataset.deleteAssistantPrompt)}`, 'DELETE');
+        assistantPrompts = result.prompts || []; renderAssistantPrompts();
+      } catch (error) { remove.disabled = false; toast(error.message, true); }
+      finally { savingAssistantPrompt = false; }
+    });
+    $('#assistant-messages').addEventListener('click', async event => {
+      const button = event.target.closest('[data-assistant-review]'); if (!button || button.disabled) return;
+      const proposal = assistantMessages[Number(button.dataset.assistantReview)]?.proposal;
+      if (!proposal) return;
+      if (proposal.kind === 'compose') {
+        const existing = proposal.postId ? state.posts.find(post => post.id === proposal.postId && editable(post)) : null;
+        if (proposal.postId && !existing) return toast('This item can no longer be edited. Ask for a new draft.', true);
+        openComposer(existing, proposal.delivery, proposal.placement);
+        $('#post-text').value = proposal.caption || '';
+        $$('input[name="platform"]').forEach(input => { input.checked = proposal.platforms.includes(input.value); });
+        if (proposal.scheduledLocal && proposal.timezone) {
+          $('#schedule-timezone').innerHTML = timezoneOptions(proposal.timezone);
+          [$('#schedule-date').value, $('#schedule-time').value] = proposal.scheduledLocal.split('T');
+        }
+        updateComposer();
+      } else if (proposal.kind === 'reply') {
+        if (state.offline) return toast('Your draft is here in this chat. Go online in Accounts before reviewing and sending the reply.', true);
+        const post = state.posts.find(item => item.id === proposal.postId && item.status === 'published');
+        if (!post || !hasPostLink(post)) return toast('This post is no longer available for replies. Open its details to check.', true);
+        button.disabled = true;
+        try {
+          showDetails(post.id); await loadEngagement(post.id);
+          if (detailsId !== post.id || !$('#details-dialog').open) return;
+          const target = engagementSnapshot?.comments?.find(comment => comment.id === proposal.commentId && comment.actionable);
+          if (!target) return toast('Sync comments on this post before drafting a new reply.', true);
+          replyTarget = target.id;
+          $('#comment-label').textContent = `Reply to ${target.author}`;
+          $('#comment-text').value = proposal.text;
+          $('#cancel-reply').hidden = false;
+          $('#comment-text').focus();
+          $('#engagement-status').textContent = 'AI draft ready. Review the reply and click Send comment when you are ready.';
+        } finally { button.disabled = false; }
+      }
+    });
     let analyticsData = null, analyticsKey = null, analyticsLoadingKey = null, analyticsRequest = 0, importingAnalytics = false, analyticsError = false, analyticsInitialized = false, startingAnalyticsSync = false, savingAnalyticsAuto = false, analyticsAutoDirty = false;
     $('#analytics-auto-enabled').addEventListener('change', () => { analyticsAutoDirty = true; });
     const indiaParts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
@@ -644,7 +1078,8 @@
       loadedFeedHashtags = true;
       try { localStorage.setItem(feedHashtagKey, $('#feed-hashtags').value); } catch { /* Still usable without storage. */ }
     });
-    for (const selector of ['#feed-auto-enabled', '#feed-auto-count', '#feed-auto-interval']) {
+    const scheduleControls = ['#feed-auto-enabled', '#feed-auto-count', '#feed-auto-interval', '#feed-auto-daily-limit', '#feed-auto-quiet-enabled', '#feed-auto-quiet-start', '#feed-auto-quiet-end', '#feed-auto-timezone'];
+    for (const selector of scheduleControls) {
       $(selector).addEventListener('input', () => { autoScheduleDirty = true; renderFeed(); });
     }
     function renderFeed() {
@@ -670,14 +1105,21 @@
         $('#feed-auto-enabled').checked = Boolean(schedule.autoEnabled);
         $('#feed-auto-count').value = schedule.autoRepliesPerCycle ?? 3;
         $('#feed-auto-interval').value = schedule.autoIntervalMinutes ?? 20;
+        $('#feed-auto-daily-limit').value = schedule.autoDailyLimit ?? 30;
+        $('#feed-auto-quiet-enabled').checked = Boolean(schedule.autoQuietEnabled);
+        $('#feed-auto-quiet-start').value = schedule.autoQuietStart || '22:00';
+        $('#feed-auto-quiet-end').value = schedule.autoQuietEnd || '08:00';
+        if ($('#feed-auto-timezone').value !== (schedule.autoTimezone || 'Asia/Kolkata')) $('#feed-auto-timezone').innerHTML = timezoneOptions(schedule.autoTimezone || 'Asia/Kolkata');
       }
+      $('#feed-daily-count').textContent = `${schedule.autoTodayConfirmed || 0} of ${schedule.autoDailyLimit || 30} automatic replies sent today · ${schedule.autoTimezone || 'Asia/Kolkata'}`;
       const target = schedule.autoRepliesPerCycle || 3;
       const confirmed = Math.max(0, Number(schedule.autoBatchConfirmed) || 0);
       const connected = state.accounts.some(item => item.id === 'instagram' && item.session === 'saved');
       const pauseReason = schedule.autoPauseReason || run?.status;
       const needsReview = schedule.autoPaused && pauseReason !== 'stopped';
       const scheduleState = !schedule.autoEnabled ? 'Off' : schedule.autoPaused ? needsReview ? 'Needs review' : 'Paused' : state.offline ? 'Offline'
-        : !connected ? 'Connect Instagram' : running ? run.autoBatch ? 'Replying' : 'Manual run active' : state.worker ? 'Browser busy' : 'Scheduled';
+        : !connected ? 'Connect Instagram' : running ? run.autoBatch ? 'Replying' : 'Manual run active' : state.worker ? 'Browser busy'
+        : ({ daily_limit: 'Daily limit reached', quiet_hours: 'Quiet hours', retry_wait: 'Trying again later' }[schedule.autoBlockedReason] || 'Scheduled');
       $('#feed-schedule-state').textContent = scheduleState;
       $('#feed-schedule-state').className = `badge ${schedule.autoPaused ? 'needs_attention' : schedule.autoEnabled ? 'published' : 'draft'}`;
       $('#feed-cycle-count').textContent = `${confirmed} / ${target}`;
@@ -720,6 +1162,7 @@
       $('#feed-auto-enabled').disabled = startingFeed || savingFeedSettings || running;
       $('#feed-auto-count').disabled = startingFeed || savingFeedSettings || running;
       $('#feed-auto-interval').disabled = startingFeed || savingFeedSettings || running;
+      scheduleControls.forEach(selector => { $(selector).disabled = startingFeed || savingFeedSettings || running; });
       $('#save-feed-schedule').disabled = startingFeed || savingFeedSettings || running || !state.features?.feedReplies;
       $('#feed-status').textContent = state.offline ? 'Live Instagram browsing and replies are paused in offline mode.'
         : run?.message || (!state.features?.feedReplies ? 'Restart Socialboss to enable feed replies.' : available ? 'Ready. Preview replies or start browsing and replying.' : 'Connect Instagram in Accounts before browsing the feed.');
@@ -728,7 +1171,7 @@
       };
       const scanSummary = Number.isInteger(run?.scannedPosts) ? `<p class="field-hint">Posts checked: ${escape(run.scannedPosts)} · Exact hashtag matches: ${escape(run.matchingPosts)} · Matching posts with comments: ${escape(run.commentPosts)}</p>` : '';
       const resultMarkup = scanSummary + (run?.searchNotes || []).map(note => `<p class="field-hint">${escape(note)}</p>`).join('') + pagedList(run?.items || [], 'feed', 5, item => `<article class="comment-card feed-result">
-        <div class="engagement-heading"><strong>${escape(item.target?.author || 'No loaded comment')}</strong><span class="badge">${escape(item.status)}</span></div>
+        <div class="engagement-heading"><strong>${escape(item.target?.author || 'No loaded comment')}</strong><span class="badge ${escape(item.status)}">${escape(replyStatusNames[item.status] || item.status)}</span></div>
         <div class="activity-times">${item.confirmedAt ? activityTime(item.confirmedAt, 'Reply confirmed') : item.updatedAt ? activityTime(item.updatedAt, 'Updated') : item.createdAt ? activityTime(item.createdAt, 'Checked') : activityTime(run?.startedAt, 'Run started')}</div>
         ${!state.offline && safeInstagramLink(item.post?.postUrl) ? `<a class="text-link" href="${escape(item.post.postUrl)}" target="_blank" rel="noopener noreferrer">View Instagram post ↗</a>` : ''}
         ${item.post?.text ? `<details class="context-details"><summary>Read post caption</summary><p class="field-hint">${escape(item.post.text)}</p></details>` : ''}
@@ -787,6 +1230,11 @@
           autoEnabled: $('#feed-auto-enabled').checked,
           autoRepliesPerCycle: Number($('#feed-auto-count').value),
           autoIntervalMinutes: Number($('#feed-auto-interval').value),
+          autoDailyLimit: Number($('#feed-auto-daily-limit').value),
+          autoQuietEnabled: $('#feed-auto-quiet-enabled').checked,
+          autoQuietStart: $('#feed-auto-quiet-start').value,
+          autoQuietEnd: $('#feed-auto-quiet-end').value,
+          autoTimezone: $('#feed-auto-timezone').value,
           ...(resumeAuto ? { resumeAuto: true } : {}),
         });
         autoScheduleDirty = false;
@@ -979,9 +1427,13 @@
       $('#platform-options').innerHTML = Object.entries(socialPlatformNames).map(([id, name]) => `<label class="platform-option" data-platform-option="${id}"><input type="checkbox" name="platform" value="${id}" ${post ? post.platform === id ? 'checked' : 'disabled' : placement === 'story' ? id === 'instagram' || id === 'facebook' ? 'checked' : '' : id === 'linkedin' ? 'checked' : ''} ${post ? 'disabled' : ''}>${badge(id)}<span>${name}</span>${!canPublish(id) ? '<small>SOON</small>' : ''}</label>`).join('');
       $('#platform-hint').textContent = post ? 'Editing this platform’s post. Other platform copies stay separate.' : 'A separate post is created for each selected platform.';
       const date = post?.scheduledAt && Date.parse(post.scheduledAt) > Date.now() ? new Date(post.scheduledAt) : new Date(Date.now() + 60 * 60 * 1000);
-      $('#schedule-date').min = localDate();
-      $('#schedule-date').value = localDate(date);
-      $('#schedule-time').value = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+      const timezone = post?.timezone || zone;
+      $('#schedule-timezone').innerHTML = timezoneOptions(timezone);
+      const parts = dateTimeInZone(date, timezone);
+      $('#schedule-date').min = dateTimeInZone(new Date(), timezone).date;
+      $('#schedule-date').value = parts.date;
+      $('#schedule-time').value = parts.time;
+      $('#missed-schedule-policy').value = post?.missedSchedulePolicy || 'review';
       const delivery = deliveryOverride || (post?.status === 'cancelled' ? 'draft' : post?.mode) || 'draft';
       if (['draft', 'schedule', 'now'].includes(delivery)) $(`input[name="delivery"][value="${delivery}"]`).checked = true;
       $('#form-error').hidden = true;
@@ -1023,6 +1475,7 @@
       $('#schedule-fields').hidden = mode !== 'schedule';
       $('#schedule-date').required = mode === 'schedule';
       $('#schedule-time').required = mode === 'schedule';
+      $('#schedule-date').min = dateTimeInZone(new Date(), $('#schedule-timezone').value || zone).date;
       const waiting = selected.filter(id => !canPublish(id)).map(id => platformNames[id]);
       const warnings = [];
       if (waiting.length) warnings.push(`${waiting.join(' and ')} ${waiting.length > 1 ? 'are' : 'is'} available for preparation only. ${mode === 'draft' ? 'Drafts will be saved locally.' : 'These copies will be saved as “Integration pending”.'}`);
@@ -1032,7 +1485,7 @@
       $('#platform-warning').hidden = !warnings.length;
       $('#platform-warning').textContent = warnings.join(' ');
       $('#delivery-hint').textContent = mode !== 'draft' && state.offline ? 'Saved on this device. Publishing waits until you go online.'
-        : mode === 'schedule' ? `Time zone: ${zone.replaceAll('_', ' ')}. Keep the server running; overdue schedules run when it restarts.` : mode === 'now' ? 'Supported platforms enter the publishing queue as soon as you save.' : 'Keep this idea in your library and come back to it later.';
+        : mode === 'schedule' ? `Time zone: ${$('#schedule-timezone').value.replaceAll('_', ' ')}. ${$('#missed-schedule-policy').value === 'publish' ? 'If this PC is off, publish when it comes back online.' : 'If more than 30 minutes late, pause for your review.'}` : mode === 'now' ? 'Supported platforms enter the publishing queue as soon as you save.' : 'Keep this idea in your library and come back to it later.';
       const liveSelected = selected.filter(canPublish);
       $('#save-label').textContent = mode === 'draft' ? editing ? 'Save changes' : 'Save draft' : !liveSelected.length ? 'Save for integration' : mode === 'schedule' ? `Schedule ${story ? 'story' : 'post'}` : state.offline ? `Queue ${story ? 'story' : 'post'}` : liveSelected.length === 1 ? `Publish on ${platformNames[liveSelected[0]]}` : `Publish ${story ? 'stories' : 'posts'}`;
       $('#save-post').disabled = saving;
@@ -1086,13 +1539,13 @@
         if (!draftMedia.length) return showFormError('Instagram needs a photo or video. Add media or save a draft.');
         if ($('#post-text').value.trim().length > 2200) return showFormError('Instagram captions must be within 2,200 characters.');
       }
-      let scheduledAt = null;
+      let scheduledLocal;
       if (mode === 'schedule') {
-        const chosen = new Date(`${$('#schedule-date').value}T${$('#schedule-time').value}`);
-        if (!Number.isFinite(chosen.getTime()) || chosen.getTime() <= Date.now()) return showFormError('Choose a date and time in the future.');
-        scheduledAt = chosen.toISOString();
+        if (!$('#schedule-date').value || !$('#schedule-time').value) return showFormError('Choose a date and time.');
+        scheduledLocal = `${$('#schedule-date').value}T${$('#schedule-time').value}`;
       }
-      const body = { requestId, platforms, placement, text: $('#post-text').value, mode, scheduledAt, timezone: zone,
+      const body = { requestId, platforms, placement, text: $('#post-text').value, mode, scheduledLocal, timezone: $('#schedule-timezone').value || editing?.timezone || zone,
+        missedSchedulePolicy: $('#missed-schedule-policy').value,
         retainedMedia: draftMedia.filter(item => item.retained).map(item => item.filename), images: [] };
       saving = true; $('#form-error').hidden = true; updateComposer(); $('#save-label').textContent = 'Saving…';
       $$('.close-composer').forEach(button => { button.disabled = true; });
@@ -1122,7 +1575,7 @@
       $('#details-title').textContent = `${platformNames[post.platform]} ${post.placement === 'story' ? 'story' : 'post'}`;
       const safeLink = hasPostLink(post);
       $('#details-content').innerHTML = `${statusBadge(post.status)}<dl class="detail-facts"><dt>Created</dt><dd>${escape(formatDate(post.createdAt, true, post.timezone))}</dd>${post.scheduledAt ? `<dt>Scheduled for</dt><dd>${escape(formatDate(post.scheduledAt, true, post.timezone))} · ${escape(post.timezone)}</dd>` : ''}${post.publishedAt ? `<dt>Published</dt><dd>${escape(formatDate(post.publishedAt, true, post.timezone))}</dd>` : ''}${post.updatedAt && post.updatedAt !== post.createdAt ? `<dt>Last updated</dt><dd>${escape(formatDate(post.updatedAt, true, post.timezone))}</dd>` : ''}<dt>Platform</dt><dd>${escape(platformNames[post.platform])}</dd><dt>Type</dt><dd>${post.placement === 'story' ? 'Story' : 'Post'}</dd></dl>${post.text ? `<p class="detail-caption">${escape(post.text)}</p>` : ''}${post.media.length ? `<div class="detail-images">${post.media.map(item => mediaPreview(item, { controls: true })).join('')}</div>` : ''}${post.error ? `<div class="notice danger">${escape(post.error)}</div>` : ''}${post.status === 'awaiting_integration' ? '<div class="notice">This post is saved. Automated publishing for this platform is not yet available.</div>' : ''}<p class="field-hint">Saved folder</p><code class="detail-path">posts/${escape(post.folder)}/</code><div class="detail-actions">${editable(post) ? `<button class="button primary small" type="button" id="edit-current">Edit ${post.placement === 'story' ? 'story' : 'post'}</button>` : ''}${cancellable(post) ? '<button class="button secondary small" type="button" id="cancel-current">Cancel post</button>' : ''}${!state.offline && safeLink ? `<a class="button primary small" href="${escape(post.postUrl)}" target="_blank" rel="noopener noreferrer">View on ${escape(platformNames[post.platform])} ↗</a>` : ''}<a class="button secondary small" href="/api/posts/${escape(post.id)}/json" download>Download JSON</a><button class="button danger small" type="button" id="delete-current" ${deletable(post) ? '' : 'disabled'}>Delete post</button></div><details><summary>View post JSON</summary><pre>${escape(JSON.stringify({ ...post, media: post.media.map(({ url, ...media }) => media) }, null, 2))}</pre></details>`;
-      if (['draft', 'failed', 'cancelled'].includes(post.status) && canPublish(post.platform)) {
+      if (['draft', 'failed', 'cancelled', 'missed'].includes(post.status) && canPublish(post.platform)) {
         const reviewLabel = state.offline ? 'Review &amp; queue' : 'Review &amp; publish';
         $('#details-content .detail-actions').insertAdjacentHTML('afterbegin', `<button class="button primary small" type="button" id="review-publish-current">${reviewLabel}</button>`);
         $('#edit-current').classList.replace('primary', 'secondary');
@@ -1472,6 +1925,8 @@
       listPages[key] = Number(button.dataset.pageIndex);
       if (key === 'posts') renderPosts();
       else if (key === 'stories') $('#story-list').innerHTML = pagedList(state.posts.filter(post => post.placement === 'story'), 'stories', 8, postRow);
+      else if (key === 'calendar') renderCalendar();
+      else if (key === 'recovery') renderRecovery();
       else if (key === 'history') renderCommentHistory();
       else if (key === 'feed') renderFeed();
       else if (analyticsData) displayAnalytics(analyticsData);
