@@ -13,8 +13,10 @@ from playwright.sync_api import expect
 from linkedin_automation.browser import browser_page
 from linkedin_automation.config import Settings
 from linkedin_automation.errors import WorkflowError
+from linkedin_automation.pages.instagram import InstagramLoginPage
 from linkedin_automation.pages.instagram_comments import sent_reference
 from linkedin_automation.pages.instagram_hashtags import require_hashtag_scope
+from linkedin_automation.pages.instagram_links import require_own_profile
 
 
 def validate_url(platform, value):
@@ -345,6 +347,11 @@ def main():
             args.profile_dir, platform=job["post"]["platform"], headless=True, channel="chrome"
         )
         with browser_page(settings) as page:
+            if settings.platform == "instagram" and job.get("expectedAccount"):
+                login = InstagramLoginPage(page, settings)
+                login.open()
+                login.wait_until_ready()
+                require_own_profile(page, job["expectedAccount"])
             adapter = EngagementPage(page, job["post"])
             adapter.open()
             before = adapter.scan()

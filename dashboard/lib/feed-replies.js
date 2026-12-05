@@ -443,7 +443,8 @@ export class FeedReplies {
     await persist();
     let outcome;
     try {
-      outcome = await this.browserJob({ action: 'reply', text: record.text, target: record.target, post: record.post, allowedHashtags: hashtags }, 'linkedin_automation.engagement_cli');
+      outcome = await this.browserJob({ action: 'reply', text: record.text, target: record.target, post: record.post,
+        allowedHashtags: hashtags, expectedAccount: this.settings.ownHandle }, 'linkedin_automation.engagement_cli');
     } catch {
       outcome = { status: 'needs_attention', message: 'Reply could not be confirmed. Check Instagram before retrying.' };
     }
@@ -499,7 +500,8 @@ export class FeedReplies {
     try {
       const hashtags = normalizeHashtags(this.current.hashtags);
       const scan = await this.browserJob({ maxPosts: this.current.autoBatch ? AUTO_SCAN_POSTS : this.current.maxPosts,
-        hashtags: this.current.searchHashtags || hashtags, stopFile }, 'linkedin_automation.instagram_feed_cli');
+        hashtags: this.current.searchHashtags || hashtags, stopFile,
+        expectedAccount: this.settings.ownHandle }, 'linkedin_automation.instagram_feed_cli');
       if (scan.status !== 'confirmed') throw new AppError(scan.message || 'Could not read the Instagram feed.', 502);
       this.current.searchedHashtags = scan.searchedHashtags || [];
       this.current.searchNotes = scan.searchNotes || [];

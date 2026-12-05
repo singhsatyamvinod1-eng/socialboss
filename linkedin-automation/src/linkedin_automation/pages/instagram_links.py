@@ -7,6 +7,8 @@ from urllib.parse import urljoin, urlparse
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
+
+from linkedin_automation.errors import WorkflowError
 from linkedin_automation.pages.instagram_hashtags import read_caption
 
 
@@ -32,6 +34,20 @@ def own_profile_url(page: Page) -> str | None:
         ):
             return f"https://www.instagram.com{url.path}"
     return None
+
+
+def require_own_profile(page: Page, expected_handle: str) -> None:
+    """Fail closed before a feed reply if the saved login is another account."""
+    expected = expected_handle.strip().lstrip("@").lower()
+    if not re.fullmatch(r"[a-z0-9_.]{1,30}", expected):
+        raise ValueError("Invalid expected Instagram account")
+    profile = own_profile_url(page)
+    actual = urlparse(profile).path.strip("/").lower() if profile else ""
+    if actual != expected:
+        raise WorkflowError(
+            f"Instagram is not verified as @{expected}. "
+            "Reconnect that account in Accounts before replying."
+        )
 
 
 def resolve_post_url(

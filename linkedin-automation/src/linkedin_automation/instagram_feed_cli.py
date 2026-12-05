@@ -21,6 +21,7 @@ from linkedin_automation.pages.instagram_hashtags import (
     normalize_hashtags,
     read_caption,
 )
+from linkedin_automation.pages.instagram_links import require_own_profile
 
 
 def canonical_post(value):
@@ -183,11 +184,15 @@ def read_post(page, url, allowed=None):
     return {"post": post, "target": target, "comments": comments, **visual}
 
 
-def scan_feed(page, settings, maximum, stop_file, hashtags, report=None):
+def scan_feed(
+    page, settings, maximum, stop_file, hashtags, report=None, expected_account=None,
+):
     hashtags = normalize_hashtags(hashtags)
     login = InstagramLoginPage(page, settings)
     login.open()
     login.wait_until_ready()
+    if expected_account:
+        require_own_profile(page, expected_account)
     started = monotonic()
     tag_limit = min(len(hashtags), max(4, min(8, maximum + 1)))
     candidate_limit = min(30, max(12, maximum * 4))
@@ -278,7 +283,8 @@ def main():
                             action_timeout_ms=9000, navigation_timeout_ms=12000)
         report = {}
         with browser_page(settings) as page:
-            items = scan_feed(page, settings, maximum, Path(job["stopFile"]), hashtags, report)
+            items = scan_feed(page, settings, maximum, Path(job["stopFile"]), hashtags, report,
+                              expected_account=job.get("expectedAccount"))
         result = {"status": "confirmed", "items": items, **report}
     except Exception as error:
         certificate_error = isinstance(error, PlaywrightError) and "ERR_CERT_AUTHORITY_INVALID" in str(error)

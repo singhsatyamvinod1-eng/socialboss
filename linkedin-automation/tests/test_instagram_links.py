@@ -2,7 +2,13 @@ from datetime import UTC, datetime
 
 import pytest
 
-from linkedin_automation.pages.instagram_links import own_profile_url, post_url, resolve_post_url
+from linkedin_automation.errors import WorkflowError
+from linkedin_automation.pages.instagram_links import (
+    own_profile_url,
+    post_url,
+    require_own_profile,
+    resolve_post_url,
+)
 
 
 @pytest.mark.parametrize(
@@ -29,6 +35,24 @@ def test_profile_lookup_uses_visible_navigation(page):
     )
     page.goto("https://www.instagram.com/")
     assert own_profile_url(page) == "https://www.instagram.com/my_account/"
+
+
+def test_feed_reply_requires_the_connected_instagram_account(page):
+    page.route(
+        "https://www.instagram.com/",
+        lambda route: route.fulfill(
+            content_type="text/html",
+            body="""<a href='/idsspl_official/'>
+        <img alt="idsspl_official's profile picture" width='30' height='30'></a>""",
+        ),
+    )
+    page.goto("https://www.instagram.com/")
+    require_own_profile(page, "@idsspl_official")
+    with pytest.raises(WorkflowError, match="not verified as @old_account"):
+        require_own_profile(page, "old_account")
+    page.set_content("<main>No account navigation</main>")
+    with pytest.raises(WorkflowError, match="not verified as @idsspl_official"):
+        require_own_profile(page, "idsspl_official")
 
 
 @pytest.mark.parametrize(
