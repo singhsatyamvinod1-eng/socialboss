@@ -1,0 +1,15 @@
+[Unit]
+Description=Socialboss dashboard
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=SOCIALBOSS_BROWSER=chromium
+ExecStart=/home/idsspl/.local/bin/socialboss-start
+Restart=always
+RestartSec=5s
+TimeoutStopSec=30s
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Socialboss daily content at 10:00 India time and retry if needed
+
+[Timer]
+OnCalendar=*-*-* *:0/15:00 Asia/Kolkata
+Persistent=true
+Unit=socialboss-daily.service
+
+[Install]
+WantedBy=timers.target

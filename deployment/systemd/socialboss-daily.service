@@ -1,0 +1,10 @@
+[Unit]
+Description=Queue the next Socialboss daily post
+Wants=socialboss-dashboard.service
+After=socialboss-dashboard.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/idsspl/socialboss
+ExecStart=/home/idsspl/.local/opt/node-v26.14.0-linux-x64/bin/node /home/idsspl/socialboss/scripts/daily-posts.mjs
+UMask=0077

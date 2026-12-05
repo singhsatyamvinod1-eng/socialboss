@@ -13,7 +13,8 @@ const X_PROFILE_URL = 'https://x.com/Idsspl_pvt';
 const X_PROFILE_HANDLE = 'Idsspl_pvt';
 
 export class Automation {
-  constructor(projectRoot, { platformRegistry = platforms, protectedStorage = null } = {}) {
+  constructor(projectRoot, { platformRegistry = platforms, protectedStorage = null,
+    browser = process.env.SOCIALBOSS_BROWSER || 'chrome' } = {}) {
     this.projectRoot = projectRoot;
     this.pythonRoot = path.join(projectRoot, 'linkedin-automation');
     this.python = process.env.SOCIALBOSS_PYTHON || path.join(this.pythonRoot, '.venv', 'Scripts', 'python.exe');
@@ -21,6 +22,7 @@ export class Automation {
     this.accountResult = null;
     this.platforms = platformRegistry;
     this.protectedStorage = protectedStorage;
+    this.browser = browser;
     this.sessionChecks = new Map();
   }
   platform(id) { return this.platforms.find(platform => platform.id === id); }
@@ -133,7 +135,7 @@ export class Automation {
     }
     this.busy = { type: 'login', platform: id, fresh, startedAt: new Date().toISOString() };
     this.accountResult = null;
-    void this.run(['login', '--platform', id, '--browser', 'chrome', '--profile-dir', platform.sessionDirectory,
+    void this.run(['login', '--platform', id, '--browser', this.browser, '--profile-dir', platform.sessionDirectory,
       ...(id === 'facebook' ? ['--facebook-page-url', FACEBOOK_PAGE_URL] : []),
       ...(id === 'linkedin' ? ['--linkedin-company-url', LINKEDIN_COMPANY_URL] : []),
       ...(id === 'x' ? ['--x-expected-handle', X_PROFILE_HANDLE] : []),
@@ -169,7 +171,7 @@ export class Automation {
     let recorded = await receipt();
     if (recorded?.status === 'published') return { status: 'published', postUrl: recorded.post_url, publishedAt: recorded.published_at };
     if (recorded) return { status: 'needs_attention', error: `A previous attempt has an uncertain outcome. Check ${platform.name}; this post was not submitted again.` };
-    const result = await this.run(['start-post', '--platform', browserPlatform.id, '--browser', 'chrome', '--headless', '--profile-dir', browserPlatform.sessionDirectory,
+    const result = await this.run(['start-post', '--platform', browserPlatform.id, '--browser', this.browser, '--headless', '--profile-dir', browserPlatform.sessionDirectory,
       ...(!story && browserPlatform.id === 'facebook' ? ['--facebook-page-url', FACEBOOK_PAGE_URL] : []),
       ...(browserPlatform.id === 'linkedin' ? ['--linkedin-company-url', LINKEDIN_COMPANY_URL] : []),
       ...(browserPlatform.id === 'x' ? ['--x-expected-handle', X_PROFILE_HANDLE] : []),

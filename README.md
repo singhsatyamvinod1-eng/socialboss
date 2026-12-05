@@ -103,6 +103,27 @@ Restart the launcher, open the Vercel dashboard on the worker PC, and allow its 
 
 The deployment command above uploads the prepared static build. Pushing to GitHub alone does not configure automatic deployment. Configure a separate CI build/deploy workflow if desired, keeping Vercel credentials in GitHub secrets.
 
+## Daily posting on the IDSSPL Ubuntu server
+
+The server can take one prepared caption and image per day from `/home/idsspl/.local/share/Socialboss/daily`. Unzip the content there so each post has its own numbered folder:
+
+```text
+daily/
+  001/
+    caption.txt
+    photo.png
+    x.txt                 # optional shorter caption for X
+  002/
+    caption.txt
+    photo.jpg
+```
+
+Use exactly one PNG or JPEG image smaller than 5 MB per folder. `caption.txt` is required. Optional `instagram.txt`, `facebook.txt`, `linkedin.txt`, and `x.txt` override the shared caption for that platform. Captions are limited to 2,200 characters for Instagram, 3,000 for Facebook and LinkedIn, and 280 for X. Folder names sort in posting order. Test the content with `node scripts/daily-posts.mjs --check` before enabling the timer.
+
+The `deployment/systemd/socialboss-daily.timer` unit runs at 10:00 India time and checks again every 15 minutes until 20:00. It queues one unused folder per day only after all four social accounts have saved sign-ins and the dashboard scheduler is running. Queuing is tracked in `/home/idsspl/.local/state/Socialboss/daily-posts.json` to prevent duplicates across restarts. Check the dashboard's Posts page for the actual publication result; a queued post may fail if a platform changes or a session expires. The image and captions must be provided by the owner; this job does not invent content.
+
+Use `scripts/connect-account.sh instagram|facebook|linkedin|x` from an interactive Ubuntu desktop or X11-forwarded SSH session to sign in privately. The server's background dashboard has no display for interactive sign-in. Check the correct company Page or profile in each browser window. Never commit session files or passwords to GitHub.
+
 ## Checks
 
 These use local fixtures and do not send real social posts:
