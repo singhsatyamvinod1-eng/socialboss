@@ -1,6 +1,8 @@
 """Browser lifecycle with explicitly restored and saved authentication state."""
 
 import logging
+import shutil
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -19,8 +21,13 @@ def browser_page(settings: Settings, *, save_session: bool = True) -> Iterator[P
     store = SessionStore(settings.profile_dir)
     state = None if settings.fresh_login else store.load()
     with sync_playwright() as playwright:
+        # Headless Linux hosts may have Playwright's Chromium but no branded Chrome.
+        # Both browsers accept the same portable storage_state cookies.
+        channel = settings.channel
+        if sys.platform.startswith("linux") and channel == "chrome" and not shutil.which("google-chrome"):
+            channel = None
         browser = playwright.chromium.launch(
-            channel=settings.channel,
+            channel=channel,
             headless=settings.headless,
         )
         try:

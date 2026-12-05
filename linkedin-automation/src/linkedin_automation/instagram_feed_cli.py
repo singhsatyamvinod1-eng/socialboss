@@ -281,9 +281,12 @@ def main():
             items = scan_feed(page, settings, maximum, Path(job["stopFile"]), hashtags, report)
         result = {"status": "confirmed", "items": items, **report}
     except Exception as error:
+        certificate_error = isinstance(error, PlaywrightError) and "ERR_CERT_AUTHORITY_INVALID" in str(error)
         result = {
             "status": "failed_before_submit",
             "message": str(error) if isinstance(error, WorkflowError) else (
+                "This server cannot verify Instagram's certificate. Ask your network administrator to provide the trusted network CA or exempt Instagram from HTTPS inspection."
+                if certificate_error else
                 "Instagram did not expose the expected feed or comments. "
                 "Reconnect or open Instagram to check it."
             ),
