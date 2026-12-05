@@ -599,6 +599,21 @@ test('feed and model HTTP actions require the dashboard token', async t => {
   assert.equal(response.status, 202); await app.feedReplies.task;
 });
 
+test('AI dependency failure stays readable through the hosted gateway', async t => {
+  const { root, automation, model } = await fixture(t);
+  model.status = async () => { throw new AppError('Ollama is unavailable or took too long. Start Ollama and try again.', 502); };
+  const app = await createApplication(root, { automation, model, schedulerEnabled: false, offlineByDefault: false });
+  const url = await app.start(0); t.after(() => app.close());
+  const state = await (await fetch(url + '/api/state')).json();
+  const response = await fetch(url + '/api/feed-replies/start', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Socialboss-Token': state.token },
+    body: JSON.stringify({ mode: 'preview', maxPosts: 1, hashtags: ['dance'] }),
+  });
+  assert.equal(response.status, 424);
+  assert.match(response.headers.get('content-type'), /application\/json/);
+  assert.match((await response.json()).error, /Ollama is unavailable/);
+});
+
 test('disconnected Instagram or unavailable model releases browser reservation before scanning', async t => {
   const { service, automation, model, calls } = await fixture(t);
   const accounts = automation.accounts;

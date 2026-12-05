@@ -206,6 +206,12 @@ with sync_playwright() as playwright:
     expect(page.locator('#toast')).to_contain_text('returned a web page instead of data')
     assert 'Unexpected token' not in page.locator('#toast').inner_text()
     page.unroute('**/api/feed-replies/settings', html_gateway)
+    def bad_gateway(route):
+        route.fulfill(status=502, content_type='text/html', body='<!DOCTYPE html><title>Bad gateway</title>')
+    page.route('**/api/feed-replies/settings', bad_gateway)
+    page.locator('#save-feed-settings').click()
+    expect(page.locator('#toast')).to_contain_text('AI service is running')
+    page.unroute('**/api/feed-replies/settings', bad_gateway)
     assert not errors, errors
     browser.close()
 print('PASS: model check, preview/send/stop, custom schedule persistence and validation, unsaved edits, resume progress, offline pause, timestamps, mobile and dark mode.')

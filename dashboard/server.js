@@ -547,7 +547,10 @@ export async function createApplication(projectRoot, {
       throw new AppError('Not found.', 404);
     } catch (error) {
       if (!error.status) console.error(error);
-      if (!response.headersSent) json(response, error.status || 500, { error: error.status ? error.message : 'Something went wrong while saving or reading the post. Check the server window.' });
+      // Cloudflare replaces origin 502 responses with its own HTML error page.
+      // Keep dependency failures as JSON so the dashboard can show the real cause.
+      const status = error.status === 502 ? 424 : error.status || 500;
+      if (!response.headersSent) json(response, status, { error: error.status ? error.message : 'Something went wrong while saving or reading the post. Check the server window.' });
       else response.end();
     } finally { if (internetRequest) internetRequests--; }
   });

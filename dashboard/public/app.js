@@ -171,6 +171,7 @@
         throw new Error('Cannot reach Socialboss. Check the connection, then refresh this page.');
       }
       if (!(response.headers.get('Content-Type') || '').toLowerCase().includes('application/json')) {
+        if (response.status === 502) throw new Error('The Socialboss server could not complete this request. Check that its AI service is running, then try again.');
         throw new Error('Socialboss returned a web page instead of data. Refresh this page and sign in again if asked.');
       }
       let result;
