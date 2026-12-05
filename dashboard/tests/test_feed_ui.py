@@ -197,6 +197,15 @@ with sync_playwright() as playwright:
     page.reload()
     assert page.locator('#feed-hashtags').input_value() == ', '.join(f'#bank{i}' for i in range(19))
     assert page.locator('html').get_attribute('data-theme') == 'dark'
+    # An expired access gateway may return an HTML sign-in page for an API call.
+    # Show a useful connection message instead of a raw JSON parser exception.
+    def html_gateway(route):
+        route.fulfill(status=200, content_type='text/html', body='<!DOCTYPE html><title>Sign in</title>')
+    page.route('**/api/feed-replies/settings', html_gateway)
+    page.locator('#save-feed-settings').click()
+    expect(page.locator('#toast')).to_contain_text('returned a web page instead of data')
+    assert 'Unexpected token' not in page.locator('#toast').inner_text()
+    page.unroute('**/api/feed-replies/settings', html_gateway)
     assert not errors, errors
     browser.close()
 print('PASS: model check, preview/send/stop, custom schedule persistence and validation, unsaved edits, resume progress, offline pause, timestamps, mobile and dark mode.')

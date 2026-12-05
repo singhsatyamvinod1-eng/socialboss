@@ -164,8 +164,18 @@
       });
     }
     async function api(route, method = 'GET', body) {
-      const response = await workerFetch(route, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-      const result = await response.json();
+      let response;
+      try {
+        response = await workerFetch(route, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+      } catch {
+        throw new Error('Cannot reach Socialboss. Check the connection, then refresh this page.');
+      }
+      if (!(response.headers.get('Content-Type') || '').toLowerCase().includes('application/json')) {
+        throw new Error('Socialboss returned a web page instead of data. Refresh this page and sign in again if asked.');
+      }
+      let result;
+      try { result = await response.json(); }
+      catch { throw new Error('Socialboss returned an unreadable response. Refresh this page and try again.'); }
       if (!response.ok) {
         const error = new Error(result.error || 'The request could not be completed.');
         error.status = response.status;
