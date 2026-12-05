@@ -349,7 +349,7 @@ export async function createApplication(projectRoot, {
       if (request.method === 'GET' && route === '/api/state') {
         return json(response, 200, { token, timezone, offline, storageRoot: store.root,
           ...(remote && access ? { mediaAccess: access.mediaGrant(request) } : {}),
-          features: { assistant: true, backup: true, clearSession: true, importXCookies: true, engagement: true, feedReplies: true, commentHistory: true, locateComment: true, outlook: true, analytics: true, liveAnalytics: true, autoAnalytics: true, verifyXPublication: true, verifyFacebookPublication: true, phoneAccess: Boolean(phoneOrigin) },
+          features: { assistant: true, backup: true, clearSession: true, importXCookies: true, terminalSocialLogin: process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY, engagement: true, feedReplies: true, commentHistory: true, locateComment: true, outlook: true, analytics: true, liveAnalytics: true, autoAnalytics: true, verifyXPublication: true, verifyFacebookPublication: true, phoneAccess: Boolean(phoneOrigin) },
           commentHistory: commentHistory.state(),
           analytics: { ...socialAnalytics.state(), ...liveAnalytics.state() },
           feedReplies: feedReplies.state(),

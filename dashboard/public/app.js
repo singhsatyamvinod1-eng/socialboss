@@ -371,6 +371,7 @@
         </article>`;
       }
       const canLogin = account.login ?? account.publishing;
+      const terminalLogin = canLogin && state.features?.terminalSocialLogin === true;
       const hasSession = account.hasSavedSession ?? ['saved', 'expired', 'invalid'].includes(account.session);
       const clearSupported = state.features?.clearSession === true;
       const busy = Boolean(state.worker);
@@ -397,10 +398,11 @@
         <p>${escape(description)}</p>
         ${account.targetPage ? `<small>${account.id === 'x' ? 'Official profile' : 'Configured page'}: <a href="${escape(account.targetPage.url)}" target="_blank" rel="noopener noreferrer">${escape(account.targetPage.name)}</a></small>` : ''}
         <small>${escape(savedInfo)}</small>
+        ${terminalLogin ? `<small class="session-action-hint">On this server, sign in through your MobaXterm SSH tab with X11 forwarding. Run <code>cd ~/socialboss && ./scripts/connect-account.sh ${escape(account.id)}</code>, then refresh this page.</small>` : ''}
         ${linkedinLoginHint}
         <div class="account-actions">
-          <button type="button" class="button ${canLogin ? 'primary' : 'secondary'} small" data-connect="${escape(account.id)}" ${!canLogin || busy || state.offline ? 'disabled' : ''}>${connectLabel}</button>
-          ${['linkedin', 'x'].includes(account.id) && hasSession ? `<button type="button" class="button secondary small" data-connect-fresh="${escape(account.id)}" ${busy || state.offline ? 'disabled' : ''}>Switch account</button>` : ''}
+          ${terminalLogin ? '' : `<button type="button" class="button ${canLogin ? 'primary' : 'secondary'} small" data-connect="${escape(account.id)}" ${!canLogin || busy || state.offline ? 'disabled' : ''}>${connectLabel}</button>`}
+          ${!terminalLogin && ['linkedin', 'x'].includes(account.id) && hasSession ? `<button type="button" class="button secondary small" data-connect-fresh="${escape(account.id)}" ${busy || state.offline ? 'disabled' : ''}>Switch account</button>` : ''}
           ${account.id === 'x' ? `<button type="button" class="button secondary small" data-import-x ${busy ? 'disabled' : ''}>Paste cookies</button>` : ''}
           ${canLogin || hasSession ? `<button type="button" class="button clear-session-button small" data-clear-session="${escape(account.id)}" title="${escape(clearHint)}" ${!hasSession || busy || !clearSupported ? 'disabled' : ''}>Clear saved session</button>` : ''}
         </div>

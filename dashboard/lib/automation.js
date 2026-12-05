@@ -124,6 +124,9 @@ export class Automation {
   async connect(id, { fresh = false } = {}) {
     const platform = this.platform(id);
     if (!platform?.login) throw new AppError('Login for this platform is coming in a later integration.');
+    if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+      throw new AppError(`This server has no display for sign-in. In your MobaXterm SSH tab with X11 forwarding, run: cd ~/socialboss && ./scripts/connect-account.sh ${id}`, 409);
+    }
     if (fresh && !['linkedin', 'x'].includes(id)) throw new AppError('Switch account is available for LinkedIn and X only.');
     if (this.busy) throw new AppError('Wait for the current browser task to finish.', 409);
     // A saved session that Windows cannot read must not block reconnection.
