@@ -988,7 +988,10 @@
       const coverage = key => {
         const item = data.coverage[key];
         if (!item.measured) return 'Not measured';
-        if (live) return `${item.measured} of ${item.total} posts measured${item.measured < item.total ? ' · partial total' : ''}`;
+        if (live) {
+          const channels = data.channels.filter(channel => channel.metricCoverage?.[key] > 0).map(channel => channel.name);
+          return `${item.measured} of ${item.total} posts${item.measured < item.total ? ' · partial total' : ''}${channels.length ? ' · ' + channels.join(', ') : ''}`;
+        }
         if (item.total === 1) return 'Recorded account total';
         return `${item.measured} of ${item.total} platforms measured${item.measured < item.total ? ' · partial total' : ''}`;
       };
@@ -1002,7 +1005,7 @@
       $('#analytics-stats').innerHTML = cards.map(([label, value, caption, glyph]) => `<div class="stat-card"><div class="stat-icon">${icon(glyph)}</div><div class="stat-main"><p class="stat-label">${escape(label)}</p><p class="stat-number">${escape(typeof value === 'string' ? value : analyticsCount(value))}</p><p class="stat-caption">${escape(caption)}</p></div></div>`).join('');
       $('#analytics-basis').hidden = data.range === 'recent';
       $('#analytics-basis').textContent = live
-        ? 'Latest lifetime totals for posts published in your selected dates. These are not activity totals earned during those dates. — means unavailable, not zero.'
+        ? 'Saved post totals, not full account totals. Each post shows when it was measured. Sync to refresh recent posts. — means unavailable, not zero.'
         : 'Account reports for your selected dates. — means unavailable, not zero. Audience totals across platforms may include the same people.';
       const period = data.range === 'recent' ? 'Recent updates' : data.from ? `${data.from} to ${data.to}` : `All time, through ${data.to}`;
       const label = data.platform === 'all' ? 'All social media' : data.channels[0].name;

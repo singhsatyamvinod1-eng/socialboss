@@ -125,7 +125,7 @@ export class LiveAnalytics {
       this.auto.status = 'Reading posts and metrics from connected social accounts…';
       await writeJson(this.autoFile, this.auto);
       try {
-        await this.start(buildSocialAnalytics([], { range: 'all', now: this.now() }));
+        await this.start(buildSocialAnalytics([], { range: 'all', now: this.now() }), { automatic: true });
         await this.task;
         this.auto.status = this.job.measured
           ? `Updated metrics for ${this.job.measured} of ${this.job.checked} posts.`
@@ -138,7 +138,7 @@ export class LiveAnalytics {
     if (report.range === 'recent' || report.to !== dateInZone(this.now(), zone) || report.channels.some(channel => channel.measuredAt)) return report;
     return buildLiveReport(report, [...this.store.list(), ...this.ownedPosts], this.samples);
   }
-  async start(report) {
+  async start(report, { automatic = false } = {}) {
     if (report.range === 'recent' || report.to !== dateInZone(this.now(), zone)) throw new AppError('Choose a report ending today to sync current post metrics.');
     if (report.channels.some(channel => channel.measuredAt)) throw new AppError('This selection is showing an imported account report. Change the period or platform to sync saved posts.');
     if (this.starting || this.task) throw new AppError('An analytics sync is already running.', 409);
@@ -157,15 +157,23 @@ export class LiveAnalytics {
       if (!groups.length) throw new AppError('Connect an IDSSPL account or wait for its active browser task, then sync again.');
       this.job = { status: 'running', total: groups.reduce((sum, group) => sum + group.posts.length + (group.owned ? 12 : 0), 0),
         eligible: tracked.length, checked: 0, measured: 0, startedAt: new Date(this.now()).toISOString(), results: [] };
-      this.task = this.run(groups).catch(() => { this.job.status = 'failed'; }).finally(() => {
+      this.task = this.run(groups, { automatic }).catch(() => { this.job.status = 'failed'; }).finally(() => {
         this.job.finishedAt = new Date(this.now()).toISOString(); this.task = null;
       });
       return { started: true };
     } finally { this.starting = false; }
   }
-  async run(groups) {
+  async run(groups, { automatic = false } = {}) {
     for (const { platform, posts, owned } of groups) {
-      if (owned) await this.runOwned(platform);
+      if (owned) {
+        // Refresh recent posts on every sync. Backfilling older posts must not
+        // leave the newest post's counters unchanged for hours.
+        await this.runOwned(platform, { latestOnly: true });
+        if (automatic && this.ownedCursors[platform.id] > 0) {
+          this.job.total += 12;
+          await this.runOwned(platform);
+        }
+      }
       if (!posts.length) continue;
       const id = randomUUID(), requestFile = path.join(this.folder, `${id}.request.json`), resultFile = path.join(this.folder, `${id}.result.json`);
       this.job.platform = platform.name;
@@ -203,13 +211,13 @@ export class LiveAnalytics {
     }
     this.job.status = this.job.measured ? 'completed' : 'unavailable';
   }
-  async runOwned(platform) {
+  async runOwned(platform, { latestOnly = false } = {}) {
     const id = randomUUID(), requestFile = path.join(this.folder, `${id}.owned-request.json`),
       resultFile = path.join(this.folder, `${id}.owned-result.json`);
     this.job.platform = platform.name;
     let result = { posts: [], warning: 'Account insights were unavailable.' };
     try {
-      const offset = Number.isSafeInteger(this.ownedCursors[platform.id]) ? this.ownedCursors[platform.id] : 0;
+      const offset = !latestOnly && Number.isSafeInteger(this.ownedCursors[platform.id]) ? this.ownedCursors[platform.id] : 0;
       await writeJson(requestFile, { platform: platform.id, limit: 12, offset, resultFile });
       const process = await this.automation.run(['--request', requestFile, '--profile-dir',
         this.automation.platform(platform.id).sessionDirectory], 'linkedin_automation.owned_analytics_cli');
@@ -239,8 +247,10 @@ export class LiveAnalytics {
       await writeJson(path.join(this.folder, 'owned-posts.json'), { posts: nextPosts });
       this.ownedPosts = nextPosts;
     }
-    if (typeof result.hasMore === 'boolean' && (incoming.length || result.hasMore)) {
-      const nextOffset = result.hasMore ? (this.ownedCursors[platform.id] || 0) + 12 : 0;
+    if (typeof result.hasMore === 'boolean' && (incoming.length || result.hasMore || !result.warning)) {
+      const nextOffset = result.hasMore
+        ? latestOnly ? this.ownedCursors[platform.id] || 12 : (this.ownedCursors[platform.id] || 0) + 12
+        : 0;
       this.ownedCursors = { ...this.ownedCursors, [platform.id]: nextOffset };
       await writeJson(path.join(this.folder, 'owned-cursors.json'), this.ownedCursors);
     }

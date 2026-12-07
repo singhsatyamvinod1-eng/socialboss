@@ -59,6 +59,8 @@ def route_request(route):
             counts = dict(impressions=123 if synced else None, views=None, likes=None, reactions=None,
                           comments=0 if synced else None, clicks=None, membersReached=None, engagementRate=None)
             return route.fulfill(json={**report, 'scope': 'saved-posts', 'trackedPosts': 1,
+                'channels': [{**channel, 'metricCoverage': dict(impressions=int(synced and channel['id'] == 'linkedin'))}
+                    for channel in report['channels']],
                 'measuredPosts': int(synced), 'summary': counts,
                 'coverage': {key: dict(measured=int(value is not None), total=1) for key, value in counts.items()}})
         return route.fulfill(json=report)
@@ -206,6 +208,8 @@ with sync_playwright() as playwright:
     page.get_by_text('Sync complete: read metrics for 1 of 1 posts.', exact=False).wait_for()
     page.get_by_text('123', exact=True).wait_for()
     assert value('Impressions') == '123'
+    assert '1 of 1 posts · LinkedIn' in cards.filter(has=page.get_by_text('Impressions', exact=True)).inner_text()
+    assert 'Saved post totals, not full account totals.' in page.locator('#analytics-basis').inner_text()
     assert value('Comments') == '0'
     assert value('Engagement rate') == '—'
     assert not errors, errors

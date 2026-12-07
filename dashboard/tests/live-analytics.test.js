@@ -144,6 +144,36 @@ test('sync discovers connected account posts when Socialboss has no saved posts'
   await restarted.initialize();
   assert.equal(restarted.report(all).summary.views, 43);
   await restarted.start(all); await restarted.task;
-  assert.deepEqual(offsets, [0, 12]);
+  assert.deepEqual(offsets, [0, 0]); // Manual sync refreshes recent posts, not the backfill cursor.
   assert.equal(restarted.state().olderPostsPending, false);
+});
+
+test('automatic backfill refreshes recent counters and recovers from an empty last page', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'socialboss-analytics-freshness-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const offsets = [];
+  const owned = { platform: 'instagram', postUrl: 'https://www.instagram.com/p/recent123/',
+    publishedAt: '2026-11-10T04:00:00Z', text: 'Recent company post',
+    source: 'Instagram post insights', metrics: { views: 99, likes: 2, comments: 0 } };
+  const automation = { busy: null, accounts: async () => [{ id: 'instagram', session: 'saved' }],
+    platform: () => ({ sessionDirectory: root }), async run(args) {
+      const request = JSON.parse(await fs.readFile(args[1], 'utf8'));
+      offsets.push(request.offset);
+      const result = request.offset === 0 ? { posts: [owned], hasMore: true, warning: null }
+        : { posts: [], hasMore: false, warning: null };
+      await fs.writeFile(request.resultFile, JSON.stringify(result));
+      return { code: 0 };
+    } };
+  const live = new LiveAnalytics(root, { list: () => [] }, automation, { now: () => now, collectOwned: true });
+  await live.initialize();
+  live.ownedCursors.instagram = 24;
+  const report = buildSocialAnalytics([], { now, range: 'all', platform: 'instagram' });
+  await live.start(report, { automatic: true }); await live.task;
+  assert.deepEqual(offsets, [0, 24]);
+  assert.equal(live.report(report).summary.views, 99);
+  assert.equal(live.ownedCursors.instagram, 0);
+  const restarted = new LiveAnalytics(root, { list: () => [] }, automation, { now: () => now, collectOwned: true });
+  await restarted.initialize();
+  assert.equal(restarted.ownedCursors.instagram, 0);
+  assert.equal(restarted.report(report).summary.views, 99);
 });
