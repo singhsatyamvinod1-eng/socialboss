@@ -2315,6 +2315,24 @@ body.modal-open {
   margin-top:0;
 }
 
+.account-manual-setup { width:100%; min-width:0; grid-column:2; }
+.account-manual-toggle { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 0; cursor:pointer; }
+.account-manual-toggle span { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.account-card .account-manual-toggle small { grid-column:auto; font-size:12px; }
+.account-manual-toggle strong { font-size:14px; color:var(--text); }
+.account-manual-toggle small { font-size:12px; line-height:1.5; }
+.account-manual-toggle input { appearance:none; flex:0 0 42px; width:42px; height:24px; padding:2px; margin:0; border:1px solid var(--line); border-radius:20px; background:var(--surface); cursor:pointer; }
+.account-manual-toggle input::before { content:''; display:block; width:18px; height:18px; border-radius:50%; background:var(--text-muted); transition:transform .15s; }
+.account-manual-toggle input:checked { background:var(--primary); border-color:var(--primary); }
+.account-manual-toggle input:checked::before { transform:translateX(18px); background:#151515; }
+.account-manual-toggle input:focus-visible { outline:2px solid var(--primary); outline-offset:4px; }
+.account-manual-steps { display:grid; gap:10px; padding-top:12px; border-top:1px solid var(--line); }
+.account-card .account-manual-steps > * { grid-column:1 / -1; justify-self:stretch; }
+.account-card .account-manual-steps p { margin:0; font-size:13px; line-height:1.6; flex:initial; }
+.account-card .account-signin-command { width:100%; min-width:0; height:66px; min-height:66px; resize:none; font-family:monospace; font-size:12px; line-height:1.6; border-radius:12px; padding:10px; overflow-wrap:anywhere; }
+.account-manual-steps .button { width:100%; margin:0; }
+@media(max-width:760px) { .account-manual-setup { grid-column:1 / -1; } }
+
 .clear-session-button {
   color:var(--error-text);
   background:var(--surface);

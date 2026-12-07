@@ -77,6 +77,8 @@
     let renderedMedia = null;
     let clearingSession = false, sessionToClear = null;
     let changingNetworkMode = false;
+    let manualXSetup = false;
+    try { manualXSetup = localStorage.getItem('socialboss-x-manual-setup') === 'on'; } catch { /* Optional UI preference. */ }
     const listPages = { posts: 0, stories: 0, calendar: 0, recovery: 0, history: 0, feed: 0, analyticsPosts: 0, analyticsUpdates: 0 };
     const locked = $('#dashboard-locked');
     const shell = $('.app-shell');
@@ -409,8 +411,23 @@
         <p>${escape(description)}</p>
         ${account.targetPage ? `<small>${account.id === 'x' ? 'Official profile' : 'Configured page'}: <a href="${escape(account.targetPage.url)}" target="_blank" rel="noopener noreferrer">${escape(account.targetPage.name)}</a></small>` : ''}
         <small>${escape(savedInfo)}</small>
-        ${terminalLogin ? `<small class="session-action-hint">On this server, sign in through your MobaXterm SSH tab with X11 forwarding. Run <code>cd ~/socialboss && ./scripts/connect-account.sh ${escape(account.id)}</code>, then refresh this page.</small>` : ''}
+        ${terminalLogin && account.id !== 'x' ? `<small class="session-action-hint">On this server, sign in through your MobaXterm SSH tab with X11 forwarding. Run <code>cd ~/socialboss && ./scripts/connect-account.sh ${escape(account.id)}</code>, then refresh this page.</small>` : ''}
         ${linkedinLoginHint}
+        ${account.id === 'x' ? `<div class="account-manual-setup">
+          <label class="account-manual-toggle" for="x-manual-setup">
+            <span><strong>Manual setup</strong><small>I'll sign in and connect X myself</small></span>
+            <input id="x-manual-setup" type="checkbox" role="switch" aria-controls="x-manual-steps" ${manualXSetup ? 'checked' : ''}>
+          </label>
+          <div id="x-manual-steps" class="account-manual-steps" ${manualXSetup ? '' : 'hidden'}>
+            ${terminalLogin ? `<p>In MobaXterm's Ubuntu session with X11 forwarding, run this command. Sign in as <strong>@Idsspl_pvt</strong> in the window it opens.</p>
+              <label class="sr-only" for="x-signin-command">X server sign-in command</label>
+              <textarea id="x-signin-command" class="account-signin-command" rows="2" readonly spellcheck="false">cd ~/socialboss &amp;&amp; sh scripts/connect-account.sh x</textarea>
+              <button type="button" class="button secondary small" data-copy-x-command>${icon('layers')} Copy sign-in command</button>`
+              : '<p>Choose Connect account or Verify / reconnect below, then sign in as <strong>@Idsspl_pvt</strong> in the window it opens.</p>'}
+            <small>A login in your regular browser is separate. Socialboss needs its own saved login.</small>
+            <button type="button" class="button secondary small" data-refresh-x>${icon('refresh')} Refresh connection</button>
+          </div>
+        </div>` : ''}
         <div class="account-actions">
           ${terminalLogin ? '' : `<button type="button" class="button ${canLogin ? 'primary' : 'secondary'} small" data-connect="${escape(account.id)}" ${!canLogin || busy || state.offline ? 'disabled' : ''}>${connectLabel}</button>`}
           ${!terminalLogin && ['linkedin', 'x'].includes(account.id) && hasSession ? `<button type="button" class="button secondary small" data-connect-fresh="${escape(account.id)}" ${busy || state.offline ? 'disabled' : ''}>Switch account</button>` : ''}
@@ -1774,6 +1791,23 @@
       if (event.target.closest('#cancel-reply')) {
         replyTarget = null; $('#comment-label').textContent = 'Add a comment'; $('#cancel-reply').hidden = true; return;
       }
+      if (event.target.closest('[data-copy-x-command]')) {
+        const command = $('#x-signin-command');
+        try { await navigator.clipboard.writeText(command.value); toast('Sign-in command copied. Paste it in your Ubuntu terminal.'); }
+        catch { command.focus(); command.select(); toast('Select and copy the highlighted sign-in command.'); }
+        return;
+      }
+      const refreshX = event.target.closest('[data-refresh-x]');
+      if (refreshX && !refreshX.disabled) {
+        refreshX.disabled = true;
+        try {
+          if (await refresh()) {
+            const account = state.accounts.find(item => item.id === 'x');
+            toast(account?.session === 'saved' ? 'X login saved. Account access is checked when you use it.' : 'X login is not ready yet. Finish sign-in in the Socialboss browser window.');
+          }
+        } finally { if (refreshX.isConnected) refreshX.disabled = false; }
+        return;
+      }
       if (event.target.closest('[data-import-x]')) {
         $('#x-cookies-error').textContent = '';
         return openDialog($('#import-x-dialog'));
@@ -1857,6 +1891,12 @@
         try { await api(`/api/posts/${detailsId}/cancel`, 'POST', {}); await refresh(); showDetails(detailsId); toast('Post cancelled. Its files are still in your library.'); }
         catch (error) { toast(error.message, true); button.disabled = false; }
       }
+    });
+    document.addEventListener('change', event => {
+      if (event.target.id !== 'x-manual-setup') return;
+      manualXSetup = event.target.checked;
+      $('#x-manual-steps').hidden = !manualXSetup;
+      try { localStorage.setItem('socialboss-x-manual-setup', manualXSetup ? 'on' : 'off'); } catch { /* Keep usable without browser storage. */ }
     });
     let importingCookies = false;
     let savingOutlookClient = false;
