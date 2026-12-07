@@ -68,6 +68,13 @@ with sync_playwright() as playwright:
     page.reload()
     page.get_by_role('button', name='Delete comment', exact=True).wait_for()
     assert len([item for item in requests if item['body'].get('automatic')]) == 1
+    entry.update(checkStatus='unavailable', checkMessage='The saved comment was not located.')
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.get_by_text('Previously sent · visibility not verified', exact=True).wait_for()
+    assert page.get_by_text('Posted comment', exact=True).count() == 0
+    assert page.get_by_text('The saved comment was not located.', exact=True).is_visible()
+    assert page.get_by_text('On Instagram, find the comment above', exact=False).is_visible()
+    entry.update(checkStatus='found', checkMessage='Located on Instagram.')
     history['check'] = dict(status='running', message='Checking likes and replies…')
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     page.get_by_text('Checking likes and replies…', exact=True).wait_for()

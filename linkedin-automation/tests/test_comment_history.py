@@ -8,13 +8,14 @@ from linkedin_automation.pages.instagram_comments import count_value, matches_bo
 POST = 'https://www.instagram.com/p/fixture/'
 
 
-def fixture(page, *, author='me', likes='3 likes', reply='@me Thank you!', body='Thanks!', include_options=True):
+def fixture(page, *, author='me', likes='3 likes', reply='@me Thank you!', body='Thanks!', include_options=True,
+            view_replies='View replies (1)', hide_replies='Hide replies (1)'):
     html = f'''<a href="/me/"><img alt="me's profile picture" width="30" height="30"></a>
       <main><section data-socialboss-thread><div id="owned"><a href="/{author}/">{author}</a>
       <span dir="auto">{body}</span><a href="{POST}c/123/"><time datetime="2026-10-07T08:00:00Z">2h</time></a>
       <button>{likes}</button><button>Reply</button>
       {'<button aria-label="Comment Options" onclick="openMenu()">Options</button>' if include_options else ''}</div>
-      <button onclick="document.querySelector('#replies').hidden=false;this.innerText='Hide replies (1)'">View replies (1)</button>
+      <button onclick="document.querySelector('#replies').hidden=false;this.innerText='{hide_replies}'">{view_replies}</button>
       <div id="replies" hidden><div><a href="/alice/">Alice</a><span dir="auto">{reply}</span>
       <a href="{POST}c/456/"><time>1h</time></a><button>Reply</button></div></div></section>
       <div><a href="/other/">Other</a><p>Unrelated</p><button>Reply</button><button>999 likes</button></div>
@@ -37,6 +38,35 @@ def test_counts_identity_and_loaded_replies_are_scoped_to_our_comment(page):
     assert [reply['author'] for reply in result['replies']] == ['Alice']
     assert result['partial']
     assert page.evaluate('window.deletes') == 0
+
+
+@pytest.mark.parametrize('view,hide', [('View replies (1)', 'Hide replies (1)'),
+                                     ('View all 1 replies', 'Hide all replies')])
+def test_saved_nested_reply_is_found_after_expanding_its_parent(page, view, hide):
+    inspector = fixture(page, author='parent', body='Original comment', reply='@parent Thanks!',
+                        view_replies=view, hide_replies=hide)
+    inspector.open()
+    parent = next(c for c in inspector.adapter.scan()['comments'] if c['author'] == 'parent')
+    # A saved outgoing reply starts hidden; another unrelated comment must stay untouched.
+    inspector.entry.update(parent=parent, reference=dict(platformCommentId='456', author='me'))
+    page.unroute('https://www.instagram.com/p/fixture/**')
+    html = page.content().replace('href="/alice/">Alice', 'href="/me/">me')
+    page.route('https://www.instagram.com/p/fixture/**', lambda route: route.fulfill(
+        content_type='text/html; charset=utf-8', body=html))
+    result = inspector.verify_identity()
+    assert result['reference']['platformCommentId'] == '456'
+    assert result['reference']['author'] == 'me'
+    assert page.get_by_text('@parent Thanks!', exact=True).is_visible()
+    assert page.get_by_text('Unrelated', exact=True).is_visible()
+    assert page.evaluate('window.deletes') == 0
+
+
+def test_new_thread_control_collects_loaded_replies_without_inventing_total(page):
+    inspector = fixture(page, view_replies='View all 1 replies', hide_replies='Hide all replies')
+    result = inspector.check()
+    assert [reply['author'] for reply in result['replies']] == ['Alice']
+    assert result['replyCount'] is None  # Expanded control no longer displays a total.
+    assert result['partial']
 
 
 def test_delete_only_verified_owned_comment_once(page):

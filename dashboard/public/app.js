@@ -1319,8 +1319,13 @@
       };
       $('#comment-history-list').innerHTML = pagedList(entries, 'history', 5, entry => {
         const link = state.offline ? null : safeCommentLink(entry), metric = entry.latest;
-        return `<article class="comment-card history-card"><div class="engagement-heading"><strong>${escape(entry.deletedAt ? 'Deleted comment' : entry.status === 'confirmed' ? 'Posted comment' : entry.status === 'failed_before_submit' ? 'Not submitted' : 'Submission needs review')}</strong>${activityTime(entry.createdAt, 'Recorded')}</div>
+        const visibilityUnverified = entry.checkStatus && entry.checkStatus !== 'found';
+        const heading = entry.deletedAt ? 'Deleted comment' : entry.status === 'confirmed'
+          ? visibilityUnverified ? 'Previously sent · visibility not verified' : 'Posted comment'
+          : entry.status === 'failed_before_submit' ? 'Not submitted' : 'Submission needs review';
+        return `<article class="comment-card history-card"><div class="engagement-heading"><strong>${escape(heading)}</strong>${activityTime(entry.createdAt, 'Recorded')}</div>
           ${entry.parent ? `<p class="field-hint">Reply to ${escape(entry.parent.author)}: ${escape(entry.parent.text)}</p>` : ''}
+          ${entry.parent && link ? '<p class="field-hint">On Instagram, find the comment above and expand “View all replies” to see your reply.</p>' : ''}
           <p class="history-comment-text">${escape(entry.text)}</p>
           <p class="field-hint">${escape((entry.hashtags || []).map(tag => '#' + tag).join(' '))}</p>
           <div class="history-metrics"><span>Likes: <strong>${metric?.likes ?? '—'}</strong></span><span>Replies: <strong>${metric?.replyCount ?? (metric ? `${metric.replies?.length || 0} loaded` : '—')}</strong></span>${entry.lastCheckedAt ? `<span>Checked ${escape(formatDate(entry.lastCheckedAt, true))}</span>` : '<span>Not checked yet</span>'}</div>

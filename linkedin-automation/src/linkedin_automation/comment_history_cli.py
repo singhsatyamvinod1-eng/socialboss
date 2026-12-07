@@ -15,6 +15,13 @@ from linkedin_automation.errors import WorkflowError
 from linkedin_automation.pages.instagram_comments import count_value, matches_body, own_username
 
 
+# Instagram serves both the older "View replies (2)" control and the newer
+# "View all 2 replies" control. Keep expansion scoped to the saved parent.
+VIEW_REPLIES = re.compile(
+    r"^View (?:replies(?:\s*\([\d,.kKmM]+\))?|all [\d,.kKmM]+ replies)$", re.I
+)
+
+
 class CommentInspector:
     def __init__(self, page, entry):
         self.page, self.entry = page, entry
@@ -80,7 +87,7 @@ class CommentInspector:
                 )
                 for level in range(1, 4):
                     branch = parent_row.locator(".." + "/.." * (level - 1))
-                    buttons = branch.get_by_role("button", name=re.compile(r"^View replies", re.I))
+                    buttons = branch.get_by_role("button", name=VIEW_REPLIES)
                     if buttons.count() == 1:
                         buttons.click()
                         expanded = True
@@ -121,7 +128,8 @@ class CommentInspector:
           for(let i=0;i<4 && branch.parentElement;i++,branch=branch.parentElement){
             if(branch.matches('main,[role=main],[role=dialog]'))break;
             const buttons=[...branch.querySelectorAll('button,[role=button]')].filter(e=>
-              /^(View|Hide) replies/i.test(e.innerText.trim()));
+              /^(View|Hide) replies(?:\\s*\\([\\d,.kKmM]+\\))?$/i.test(e.innerText.trim()) ||
+              /^View all [\\d,.kKmM]+ replies$|^Hide all replies$/i.test(e.innerText.trim()));
             if(buttons.length===1){replyLabel=buttons[0].innerText.trim();break;}
           }
           const keys=replyLabel?[...branch.querySelectorAll('[data-socialboss-comment]')]
@@ -143,8 +151,11 @@ class CommentInspector:
             replies = [item for item in replies if mention.search(item["text"])]
         count = None
         if not parent and info["replyLabel"]:
-            match = re.search(r"\(([\d,.]+[kKmM]?)\)", info["replyLabel"])
-            count = count_value(match[1]) if match else None
+            match = re.search(
+                r"\(([\d,.]+[kKmM]?)\)|^View all ([\d,.]+[kKmM]?) replies$",
+                info["replyLabel"], re.I,
+            )
+            count = count_value(match[1] or match[2]) if match else None
         return {"status": "found", "observedAt": datetime.now(UTC).isoformat(),
                 "reference": {**comment, "submittedText": comment["text"]},
                 "likes": count_value(info["likes"]) if info["likes"] else None,
@@ -159,7 +170,7 @@ class CommentInspector:
             branch = row if level == 0 else row.locator(".." + "/.." * (level - 1))
             if branch.evaluate("e=>e.matches('main,[role=main],[role=dialog]')"):
                 break
-            buttons = branch.get_by_role("button", name=re.compile(r"^View replies", re.I))
+            buttons = branch.get_by_role("button", name=VIEW_REPLIES)
             if buttons.count() == 1:
                 buttons.click()
                 self.page.wait_for_timeout(500)
