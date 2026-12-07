@@ -20,7 +20,10 @@ class XLoginPage:
         self.settings = settings
 
     def open(self) -> None:
-        self.page.goto(X_URL, wait_until="domcontentloaded")
+        # The public entry point supports the current interactive sign-in flow.
+        # Read-only headless checks still require the authenticated home route.
+        self.page.goto(X_URL if self.settings.headless else "https://x.com/",
+                       wait_until="domcontentloaded")
 
     def authenticated(self) -> bool:
         url = urlparse(self.page.url)
@@ -39,7 +42,7 @@ class XLoginPage:
         )
         account_control = self.page.locator(
             '[data-testid="SideNav_AccountSwitcher_Button"]'
-        ).filter(visible=True)
+        ).or_(self.page.get_by_role("button", name="Account menu", exact=True)).filter(visible=True)
         return bool(valid_cookie and account_control.count())
 
     def wait_until_ready(self) -> None:
@@ -55,6 +58,8 @@ class XLoginPage:
                 raise WorkflowError("The X login window was closed before verification.")
             if self.page.get_by_text(re.compile(r"temporarily limited your login", re.I)).filter(visible=True).count():
                 raise WorkflowError("X temporarily limited this login. Wait until X allows another sign-in; no new X session was saved.")
+            if self.page.get_by_role("heading", name="Your account is suspended", exact=True).filter(visible=True).count():
+                raise WorkflowError("X reports that this account is suspended. No new X session was saved.")
             if self.authenticated():
                 return
             self.page.wait_for_timeout(500)

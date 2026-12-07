@@ -96,7 +96,10 @@ class XSubmissionCheck:
 
 
 def profile_handle(page, timeout=8000):
-    links = page.locator('a[data-testid="AppTabBar_Profile_Link"]').filter(visible=True)
+    links = page.locator('a[data-testid="AppTabBar_Profile_Link"]').or_(
+        page.get_by_role('navigation', name='Primary', exact=True).get_by_role(
+            'link', name='Profile', exact=True)
+    ).filter(visible=True)
     links.first.wait_for(state='visible', timeout=timeout)
     paths = {link.get_attribute('href') for link in links.all()}
     if len(paths) == 1:
