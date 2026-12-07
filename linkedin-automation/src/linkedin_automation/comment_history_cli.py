@@ -29,6 +29,20 @@ class CommentInspector:
         self.adapter.max_comments = 500
         self.submitted = False
 
+    def collapsed_thread(self, row):
+        # Instagram currently places the thread control four wrappers above the
+        # rendered comment row. Stop before crossing into neighboring comments.
+        for level in range(1, 9):
+            branch = row.locator(".." + "/.." * (level - 1))
+            if branch.evaluate("e=>e.matches('main,[role=main],[role=dialog],body')"):
+                break
+            if branch.locator('[data-socialboss-comment]').count() > 1:
+                break
+            buttons = branch.get_by_role("button", name=VIEW_REPLIES)
+            if buttons.count() == 1 and buttons.is_visible():
+                return buttons
+        return None
+
     def open(self):
         reference = self.entry.get("reference") or {}
         # Instagram's /c/ permalinks can filter out the parent reply thread on web.
@@ -85,13 +99,10 @@ class CommentInspector:
                 parent_row = self.adapter.root.locator(
                     f'[data-socialboss-comment="{parent_keys[0]}"]'
                 )
-                for level in range(1, 4):
-                    branch = parent_row.locator(".." + "/.." * (level - 1))
-                    buttons = branch.get_by_role("button", name=VIEW_REPLIES)
-                    if buttons.count() == 1:
-                        buttons.click()
-                        expanded = True
-                        break
+                buttons = self.collapsed_thread(parent_row)
+                if buttons is not None:
+                    buttons.click()
+                    expanded = True
             if not expanded:
                 self.adapter.root.evaluate("""root=>{
                   const e=[root,...root.querySelectorAll('*')].find(e=>
@@ -166,16 +177,11 @@ class CommentInspector:
         self.open()
         comment, row = self.locate()
         # Expand one relevant thread to collect replies, without opening unrelated threads.
-        for level in range(4):
-            branch = row if level == 0 else row.locator(".." + "/.." * (level - 1))
-            if branch.evaluate("e=>e.matches('main,[role=main],[role=dialog]')"):
-                break
-            buttons = branch.get_by_role("button", name=VIEW_REPLIES)
-            if buttons.count() == 1:
-                buttons.click()
-                self.page.wait_for_timeout(500)
-                comment, row = self.locate()
-                break
+        buttons = self.collapsed_thread(row)
+        if buttons is not None:
+            buttons.click()
+            self.page.wait_for_timeout(500)
+            comment, row = self.locate()
         return self.metrics(comment, row)
 
     def delete(self, *, prepare_only=False):

@@ -9,12 +9,12 @@ POST = 'https://www.instagram.com/p/fixture/'
 
 
 def fixture(page, *, author='me', likes='3 likes', reply='@me Thank you!', body='Thanks!', include_options=True,
-            view_replies='View replies (1)', hide_replies='Hide replies (1)'):
+            view_replies='View replies (1)', hide_replies='Hide replies (1)', wrappers=0):
     html = f'''<a href="/me/"><img alt="me's profile picture" width="30" height="30"></a>
-      <main><section data-socialboss-thread><div id="owned"><a href="/{author}/">{author}</a>
+      <main><section data-socialboss-thread>{'<div>' * wrappers}<div id="owned"><a href="/{author}/">{author}</a>
       <span dir="auto">{body}</span><a href="{POST}c/123/"><time datetime="2026-10-07T08:00:00Z">2h</time></a>
       <button>{likes}</button><button>Reply</button>
-      {'<button aria-label="Comment Options" onclick="openMenu()">Options</button>' if include_options else ''}</div>
+      {'<button aria-label="Comment Options" onclick="openMenu()">Options</button>' if include_options else ''}</div>{'</div>' * wrappers}
       <button onclick="document.querySelector('#replies').hidden=false;this.innerText='{hide_replies}'">{view_replies}</button>
       <div id="replies" hidden><div><a href="/alice/">Alice</a><span dir="auto">{reply}</span>
       <a href="{POST}c/456/"><time>1h</time></a><button>Reply</button></div></div></section>
@@ -42,9 +42,10 @@ def test_counts_identity_and_loaded_replies_are_scoped_to_our_comment(page):
 
 @pytest.mark.parametrize('view,hide', [('View replies (1)', 'Hide replies (1)'),
                                      ('View all 1 replies', 'Hide all replies')])
-def test_saved_nested_reply_is_found_after_expanding_its_parent(page, view, hide):
+@pytest.mark.parametrize('wrappers', [0, 3])
+def test_saved_nested_reply_is_found_after_expanding_its_parent(page, view, hide, wrappers):
     inspector = fixture(page, author='parent', body='Original comment', reply='@parent Thanks!',
-                        view_replies=view, hide_replies=hide)
+                        view_replies=view, hide_replies=hide, wrappers=wrappers)
     inspector.open()
     parent = next(c for c in inspector.adapter.scan()['comments'] if c['author'] == 'parent')
     # A saved outgoing reply starts hidden; another unrelated comment must stay untouched.
@@ -67,6 +68,25 @@ def test_new_thread_control_collects_loaded_replies_without_inventing_total(page
     assert [reply['author'] for reply in result['replies']] == ['Alice']
     assert result['replyCount'] is None  # Expanded control no longer displays a total.
     assert result['partial']
+
+
+def test_search_never_expands_a_neighboring_comments_thread(page):
+    inspector = fixture(page, author='parent', body='Original comment', wrappers=3)
+    inspector.open()
+    parent = next(c for c in inspector.adapter.scan()['comments'] if c['author'] == 'parent')
+    inspector.entry.update(parent=parent, reference=dict(platformCommentId='456', author='me'))
+    html = page.content()
+    html = html.replace('<main>', '<main><div id="feed-comments">')
+    html = html.replace('<textarea', '</div><textarea')
+    html = html.replace('>View replies (1)</button>', '>No thread</button>')
+    html = html.replace('<p>Unrelated</p>', '<p>Unrelated</p><button onclick="window.wrongExpansion=1">View all 1 replies</button>')
+    page.unroute('https://www.instagram.com/p/fixture/**')
+    page.route('https://www.instagram.com/p/fixture/**', lambda route: route.fulfill(
+        content_type='text/html; charset=utf-8', body=html))
+    with pytest.raises(WorkflowError, match='not located'):
+        inspector.verify_identity()
+    assert page.evaluate('window.wrongExpansion || 0') == 0
+    assert page.evaluate('window.deletes') == 0
 
 
 def test_delete_only_verified_owned_comment_once(page):
