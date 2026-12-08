@@ -1015,12 +1015,28 @@
         return `${item.measured} of ${item.total} platforms measured${item.measured < item.total ? ' · partial total' : ''}`;
       };
       const calculatedRate = ['impressions', 'likes', 'comments', 'clicks'].every(key => data.coverage[key]?.measured === data.coverage[key]?.total);
+      const engagementFormulas = {
+        'interactions-impressions': 'Likes, comments and clicks ÷ impressions',
+        'platform-impressions': 'Platform rate, weighted by impressions',
+        'likes-comments-views': 'Likes and comments ÷ views'
+      };
+      const engagementCaption = live && data.engagement
+        ? data.engagement.measured
+          ? `${engagementFormulas[data.engagement.method] || 'Measured engagement'} · ${data.engagement.measured} of ${data.engagement.total} posts`
+          : 'Sync metrics to read engagement data'
+        : summary.engagementRate == null ? 'Not enough data to calculate yet' : calculatedRate ? 'Likes, comments and clicks ÷ impressions' : 'Platform-reported rate, weighted by impressions';
+      const postReach = live && data.reach;
+      const reachCaption = postReach
+        ? postReach.measured
+          ? `${postReach.measured} of ${postReach.total} posts measured${postReach.kind === 'average-post' ? ' · average per post, not unique people' : ' · unique viewers of this post'}`
+          : 'Sync metrics to read post reach'
+        : summary.membersReached == null ? live ? 'Post reach not measured' : 'Audience reach not measured' : live || data.platform === 'all' ? coverage('membersReached') + (data.platform === 'all' ? ' · audiences may overlap' : '') : 'Unique audience reported by platform';
       const cards = [['Impressions', summary.impressions, coverage('impressions'), 'eye'],
         ['Clicks', summary.clicks, coverage('clicks'), 'cursor'],
         ['Likes', summary.likes, coverage('likes'), 'heart'],
         ['Comments', summary.comments, coverage('comments'), 'comment'],
-        ['Engagement rate', analyticsRate(summary.engagementRate), summary.engagementRate == null ? 'Not enough data to calculate yet' : calculatedRate ? 'Likes, comments and clicks ÷ impressions' : 'Platform-reported rate, weighted by impressions', 'percent'],
-        ['Members reached', summary.membersReached, summary.membersReached == null ? live ? 'Unique reach cannot be combined across posts' : 'Audience reach not measured' : live || data.platform === 'all' ? coverage('membersReached') + (data.platform === 'all' ? ' · audiences may overlap' : '') : 'Unique audience reported by platform', 'users']];
+        ['Engagement rate', analyticsRate(summary.engagementRate), engagementCaption, 'percent'],
+        [postReach?.kind === 'average-post' ? 'Average post reach' : 'Members reached', postReach ? postReach.value : summary.membersReached, reachCaption, 'users']];
       $('#analytics-stats').innerHTML = cards.map(([label, value, caption, glyph]) => `<div class="stat-card"><div class="stat-icon">${icon(glyph)}</div><div class="stat-main"><p class="stat-label">${escape(label)}</p><p class="stat-number">${escape(typeof value === 'string' ? value : analyticsCount(value))}</p><p class="stat-caption">${escape(caption)}</p></div></div>`).join('');
       $('#analytics-basis').hidden = data.range === 'recent';
       $('#analytics-basis').textContent = live
@@ -1034,7 +1050,7 @@
         : live ? `${label} · ${period} · ${data.trackedPosts ? `${data.measuredPosts} of ${data.trackedPosts} connected posts measured${data.measuredPosts ? '' : ' · Select Sync live metrics'}` : 'No collected posts in this period · Select Sync live metrics'}`
         : `${label} · ${period} · ${data.timezone} · ${measured ? measured + ' platform reports loaded' : 'No metrics imported for these dates'}`;
       $('#analytics-scope').textContent = live
-        ? 'Impressions count displays; views count plays or views reported by the platform and are kept separate. Likes are not added to reactions because reactions can already include likes. Engagement rate uses (likes + comments + clicks) ÷ impressions × 100 only with complete measurements; otherwise a complete platform-reported rate may be shown, weighted by impressions. Unique reach across multiple posts cannot be added without counting some people twice. Posts with unknown publish dates appear under All time only.'
+        ? 'Engagement uses only posts with all the numbers needed for the formula shown on its card. Missing counts are never treated as zero. The best-covered formula is selected; views and impressions are kept separate. Average post reach is the mean of measured post audiences, rounded to a whole person; it is not your account’s unique audience. Posts with unknown publish dates appear under All time only.'
         : 'Account performance for the exact selected period. Comments are received comments; members reached is audience reach. Missing metrics appear as —. Socialboss engagement rate = (likes + comments + clicks) ÷ impressions × 100, using complete data for every selected platform.';
       const sources = data.channels.filter(channel => channel.source).map(channel => `${channel.name}: ${channel.source}`);
       if (live) {

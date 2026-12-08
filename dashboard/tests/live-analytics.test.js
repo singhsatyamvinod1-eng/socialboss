@@ -23,11 +23,64 @@ test('live totals use known counts for saved published posts and never add uniqu
   assert.equal(report.summary.comments, 2);
   assert.equal(report.summary.membersReached, null);
   assert.deepEqual(report.coverage.likes, { measured: 1, total: 2 });
-  assert.equal(report.summary.engagementRate, null);
+  assert.equal(report.summary.engagementRate, 12.2);
+  assert.deepEqual(report.engagement, { method: 'interactions-impressions', measured: 1, total: 2, value: 12.2 });
+  assert.deepEqual(report.reach, { kind: 'average-post', measured: 2, total: 2, value: 78 });
   const single = buildLiveReport(all, [posts[0]], { [key(1)]: reading });
   assert.equal(single.summary.membersReached, 78);
   assert.equal(single.summary.engagementRate, 12.2);
   assert.equal(buildLiveReport(buildSocialAnalytics([], { now, range: '30' }), posts, {}).trackedPosts, 0);
+});
+
+test('engagement pairs each numerator with its own denominator and never assumes missing counts are zero', () => {
+  const all = buildSocialAnalytics([], { now, range: 'all' });
+  const posts = [published(urls[0]), published(urls[1]), published('https://www.instagram.com/p/one/', { platform: 'instagram' })];
+  const report = buildLiveReport(all, posts, {
+    [key(1)]: { impressions: 100, likes: 10, comments: 0, clicks: 0 },
+    [key(2)]: { impressions: 900, likes: null, comments: 50, clicks: 20 },
+    'instagram:/p/one': { likes: 200, comments: 5 }
+  });
+  assert.equal(report.summary.engagementRate, 10);
+  assert.equal(report.engagement.measured, 1);
+  assert.equal(report.engagement.total, 3);
+  assert.equal(report.summary.membersReached, null);
+  assert.equal(report.reach.value, null);
+});
+
+test('Instagram engagement by views uses the widest matched cohort and labels its basis', () => {
+  const all = buildSocialAnalytics([], { now, range: 'all', platform: 'instagram' });
+  const posts = ['one', 'two', 'three'].map(id => published(`https://www.instagram.com/p/${id}/`, { platform: 'instagram' }));
+  const report = buildLiveReport(all, posts, {
+    'instagram:/p/one': { views: 100, likes: 10, comments: 0, membersReached: 80 },
+    'instagram:/p/two': { views: 300, likes: 2, comments: 4, membersReached: 160 },
+    'instagram:/p/three': { views: 500, likes: null, comments: 100 }
+  });
+  assert.deepEqual(report.engagement, { method: 'likes-comments-views', measured: 2, total: 3, value: 4 });
+  assert.deepEqual(report.reach, { kind: 'average-post', measured: 2, total: 3, value: 120 });
+  assert.equal(report.summary.membersReached, null);
+  const zeros = buildLiveReport(all, [posts[0]], { 'instagram:/p/one': { views: 100, likes: 0, comments: 0, membersReached: 0 } });
+  assert.equal(zeros.summary.engagementRate, 0);
+  assert.equal(zeros.reach.value, 0);
+  const noViews = buildLiveReport(all, [posts[0]], { 'instagram:/p/one': { views: 0, likes: 0, comments: 0 } });
+  assert.equal(noViews.summary.engagementRate, null);
+});
+
+test('platform-reported rates are weighted using only their measured posts, and cross-platform reach is never unique', () => {
+  const all = buildSocialAnalytics([], { now, range: 'all' });
+  const posts = [published(urls[0]), published(urls[1]), published('https://www.instagram.com/p/one/', { platform: 'instagram' })];
+  const report = buildLiveReport(all, posts, {
+    [key(1)]: { impressions: 100, engagementRate: 10, membersReached: 80 },
+    [key(2)]: { impressions: 300, engagementRate: 2, membersReached: 160 },
+    'instagram:/p/one': { membersReached: 0 }
+  });
+  assert.deepEqual(report.engagement, { method: 'platform-impressions', measured: 2, total: 3, value: 4 });
+  assert.equal(report.summary.membersReached, null);
+  assert.equal(report.reach.value, 80);
+  const twoPlatforms = buildLiveReport(all, [posts[0], posts[2]], {
+    [key(1)]: { membersReached: 80 }, 'instagram:/p/one': { membersReached: 80 }
+  });
+  assert.equal(twoPlatforms.summary.membersReached, null);
+  assert.equal(twoPlatforms.reach.value, 80);
 });
 
 test('read-only sync persists measurements, preserves them after failures, and keeps imported and historical reports separate', async t => {

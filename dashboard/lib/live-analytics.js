@@ -10,6 +10,32 @@ const ownedPlatforms = new Set(['instagram', 'linkedin', 'facebook']);
 const platformHosts = { linkedin: 'linkedin.com', instagram: 'instagram.com', facebook: 'facebook.com', x: 'x.com' };
 const zone = 'Asia/Kolkata';
 const AUTO_INTERVAL_MS = 20 * 60 * 1000;
+const count = value => Number.isSafeInteger(value) && value >= 0;
+
+function engagementFor(readings, total) {
+  // Each candidate uses the same posts for both sides of its formula. Never
+  // divide partial interaction totals by impressions from a different cohort.
+  const definitions = [
+    { method: 'interactions-impressions', denominator: 'impressions',
+      accepts: sample => ['likes', 'comments', 'clicks', 'impressions'].every(key => count(sample?.[key])),
+      numerator: sample => sample.likes + sample.comments + sample.clicks },
+    { method: 'platform-impressions', denominator: 'impressions',
+      accepts: sample => Number.isFinite(sample?.engagementRate) && sample.engagementRate >= 0 && count(sample?.impressions),
+      numerator: sample => sample.engagementRate / 100 * sample.impressions },
+    { method: 'likes-comments-views', denominator: 'views',
+      accepts: sample => ['likes', 'comments', 'views'].every(key => count(sample?.[key])),
+      numerator: sample => sample.likes + sample.comments }
+  ];
+  const candidates = definitions.map(definition => {
+    const eligible = readings.filter(sample => definition.accepts(sample) && sample[definition.denominator] > 0);
+    const denominator = eligible.reduce((sum, sample) => sum + sample[definition.denominator], 0);
+    return { method: definition.method, measured: eligible.length, total,
+      value: denominator ? Math.round(eligible.reduce((sum, sample) => sum + definition.numerator(sample), 0) / denominator * 10_000) / 100 : null };
+  });
+  // Prefer the widest measured cohort; ties preserve the standard formula.
+  return candidates.reduce((best, candidate) => candidate.measured > best.measured ? candidate : best,
+    { method: null, measured: 0, total, value: null });
+}
 
 function publishedPosts(posts, { platform, from, to, range }) {
   const unique = new Map();
@@ -47,13 +73,10 @@ export function buildLiveReport(report, posts, samples) {
       return [key, valid.length ? valid.reduce((sum, sample) => sum + sample[key], 0) : null];
     }));
     const measuredAt = readings.flatMap(sample => sample?.recordedAt ? [sample.recordedAt] : []).sort().at(-1) || null;
-    const rated = selected.map(post => samples[post.key]).filter(sample =>
-      Number.isFinite(sample?.engagementRate) && Number.isSafeInteger(sample?.impressions) && sample.impressions > 0);
-    const engagementRate = rated.length === selected.length && rated.length
-      ? Math.round(rated.reduce((sum, sample) => sum + sample.engagementRate * sample.impressions, 0) /
-        rated.reduce((sum, sample) => sum + sample.impressions, 0) * 100) / 100 : null;
+    const engagement = engagementFor(readings, selected.length);
     return { ...channel, ...metrics, measuredAt, source: measuredAt ? 'Connected account posts' : null,
-      posts: selected.length, measuredPosts: readings.filter(Boolean).length, metricCoverage, engagementRate };
+      posts: selected.length, measuredPosts: readings.filter(Boolean).length, metricCoverage,
+      engagementRate: engagement.value, engagement };
   });
   const coverage = {}, summary = {};
   for (const key of liveKeys) {
@@ -61,19 +84,23 @@ export function buildLiveReport(report, posts, samples) {
     coverage[key] = { measured: eligible.reduce((sum, channel) => sum + channel.metricCoverage[key], 0), total: tracked.length };
     summary[key] = eligible.length ? eligible.reduce((sum, channel) => sum + channel[key], 0) : null;
   }
-  const complete = tracked.length && ['impressions', 'likes', 'comments', 'clicks'].every(key => coverage[key].measured === tracked.length);
-  summary.engagementRate = complete && summary.impressions > 0
-    ? Math.round((summary.likes + summary.comments + summary.clicks) / summary.impressions * 10_000) / 100 : null;
-  if (summary.engagementRate === null && tracked.length && channels.filter(channel => channel.posts).every(channel =>
-    channel.engagementRate !== null && channel.impressions !== null)) {
-    summary.engagementRate = Math.round(channels.reduce((sum, channel) =>
-      sum + channel.engagementRate * channel.impressions, 0) / summary.impressions * 100) / 100;
+  const readings = tracked.map(post => samples[post.key]);
+  const engagement = engagementFor(readings, tracked.length);
+  summary.engagementRate = engagement.value;
+  coverage.engagementRate = { measured: engagement.measured, total: tracked.length };
+  // Even one post on each of two platforms can reach the same person.
+  if (tracked.length !== 1) {
+    summary.membersReached = null;
+    coverage.membersReached = { measured: 0, total: tracked.length };
   }
+  const reached = readings.filter(sample => count(sample?.membersReached));
+  const reach = { kind: tracked.length === 1 ? 'post' : 'average-post', measured: reached.length, total: tracked.length,
+    value: reached.length ? Math.round(reached.reduce((sum, sample) => sum + sample.membersReached, 0) / reached.length) : null };
   const postDetails = tracked.map(post => ({ platform: post.platform, postUrl: post.postUrl, text: post.text,
     publishedAt: Number.isFinite(post.timestamp) ? new Date(post.timestamp).toISOString() : null,
     source: post.source, ...(samples[post.key] || {}) }));
   // Keep the original scope token readable by dashboard bundles already deployed on Vercel.
-  return { ...report, scope: 'saved-posts', collection: 'connected-account-posts', summary, coverage, channels, postDetails,
+  return { ...report, scope: 'saved-posts', collection: 'connected-account-posts', summary, coverage, channels, postDetails, engagement, reach,
     trackedPosts: tracked.length, measuredPosts: channels.reduce((sum, channel) => sum + channel.measuredPosts, 0) };
 }
 

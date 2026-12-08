@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PUBLIC = ROOT / 'dashboard' / 'public'
 script = """
 import { buildSocialAnalytics } from './dashboard/lib/social-analytics.js';
+import { buildLiveReport } from './dashboard/lib/live-analytics.js';
 const base={from:'2026-09-09',to:'2026-10-08',recordedAt:'2026-10-08T11:00:00Z',source:'Native account export'};
 const records=[{...base,platform:'instagram',impressions:1000,clicks:20,likes:70,comments:10,membersReached:600},
  {...base,platform:'linkedin',impressions:2000,clicks:20,likes:60,comments:20,membersReached:1000},
@@ -23,6 +24,11 @@ for(const range of ['7','30','90','all','recent']) for(const platform of ['all',
   buildSocialAnalytics(records,{range,platform,to,now:Date.parse('2026-10-08T12:00:00Z')});
 for(const from of ['2026-09-09','2026-10-02']) reports[['custom','instagram','2026-10-08',from].join('|')]=
   buildSocialAnalytics(records,{range:'custom',platform:'instagram',from,to:'2026-10-08',now:Date.parse('2026-10-08T12:00:00Z')});
+reports.cohort = buildLiveReport(buildSocialAnalytics([], {range:'all',now:Date.parse('2026-10-08T12:00:00Z')}),
+ ['one','two','three'].map(id=>({platform:'instagram',status:'published',postUrl:`https://www.instagram.com/p/${id}/`,publishedAt:'2026-10-08T08:00:00Z'})),
+ {'instagram:/p/one':{views:100,likes:10,comments:0,membersReached:80},
+  'instagram:/p/two':{views:300,likes:2,comments:4,membersReached:160},
+  'instagram:/p/three':{views:500,likes:null,comments:100}});
 console.log(JSON.stringify(reports));
 """
 reports = json.loads(subprocess.run(['node', '--input-type=module', '-e', script], cwd=ROOT,
@@ -32,6 +38,7 @@ fail_read = False
 revision = 0
 live = False
 synced = False
+cohort = False
 
 
 def route_request(route):
@@ -55,6 +62,8 @@ def route_request(route):
             fail_read = False
             return route.fulfill(status=503, json=dict(error='Read interrupted.'))
         report = reports[key]
+        if cohort:
+            return route.fulfill(json=reports['cohort'])
         if live:
             counts = dict(impressions=123 if synced else None, views=None, likes=None, reactions=None,
                           comments=0 if synced else None, clicks=None, membersReached=None, engagementRate=None)
@@ -212,6 +221,18 @@ with sync_playwright() as playwright:
     assert 'Saved post totals, not full account totals.' in page.locator('#analytics-basis').inner_text()
     assert value('Comments') == '0'
     assert value('Engagement rate') == '—'
+    cohort = True
+    page.reload()
+    page.get_by_text('4%', exact=True).wait_for()
+    assert value('Engagement rate') == '4%'
+    assert 'Likes and comments ÷ views · 2 of 3 posts' in cards.filter(has=page.get_by_text('Engagement rate', exact=True)).inner_text()
+    assert value('Average post reach') == '120'
+    assert '2 of 3 posts measured · average per post, not unique people' in cards.filter(has=page.get_by_text('Average post reach', exact=True)).inner_text()
+    assert 'Unique reach cannot be combined across posts' not in view.inner_text()
+    for width in [1440, 390, 360]:
+        page.set_viewport_size(dict(width=width, height=844))
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
+    page.screenshot(path=str(artifacts / 'analytics-cohort-mobile.png'), full_page=True)
     assert not errors, errors
     browser.close()
 print('PASS: six social account metrics, four platform filters, dates, import/export, retry and desktop/mobile/dark UI.')
