@@ -1,4 +1,4 @@
-"""The Accounts page omits X regardless of its saved state."""
+"""The X card starts blank even if the server reports a saved account."""
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
@@ -40,8 +40,11 @@ with sync_playwright() as playwright:
     for saved, busy, terminal in [(False, False, True), (True, True, True), (True, False, False)]:
         page.reload()
         expect(page.locator('#accounts-grid [data-account="instagram"]')).to_be_visible()
-        expect(page.locator('#accounts-grid [data-account="x"]')).to_have_count(0)
+        card = page.locator('#accounts-grid [data-account="x"]')
+        expect(card.get_by_role('heading', name='X', exact=True)).to_be_visible()
+        expect(card).to_have_text('X')
+        expect(card.locator('a, button, input, textarea')).to_have_count(0)
     assert not mutations
     assert not errors, errors
     browser.close()
-print('PASS: Accounts omits X for saved, disconnected and busy states.')
+print('PASS: X shows only its name and icon for saved, disconnected and busy states.')
