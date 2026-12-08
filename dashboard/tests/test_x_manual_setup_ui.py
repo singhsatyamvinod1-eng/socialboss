@@ -5,6 +5,7 @@ from playwright.sync_api import expect, sync_playwright
 PUBLIC = Path(__file__).resolve().parents[1] / 'public'
 saved = False
 busy = False
+terminal = True
 state_reads = 0
 mutations = []
 
@@ -20,10 +21,10 @@ def route_request(route):
             id='x', name='X', login=True, publishing=True, session='saved' if saved else 'missing',
             hasSavedSession=saved, targetPage=dict(name='@Idsspl_pvt', url='https://x.com/Idsspl_pvt'))],
             worker=dict(type='feed-replies', platform='instagram') if busy else None,
-            features=dict(terminalSocialLogin=True, clearSession=True, importXCookies=True),
+            features=dict(terminalSocialLogin=terminal, clearSession=True, importXCookies=True),
             storageRoot='fixture', scheduler='disabled'))
     if path.startswith('/api/'):
-        return route.fulfill(json={})
+        return route.fulfill(json=dict(started=True))
     file = PUBLIC / ('index.html' if path == '/' else path.lstrip('/'))
     types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml'}
     return route.fulfill(body=file.read_bytes(), content_type=types.get(file.suffix, 'application/octet-stream'))
@@ -53,6 +54,14 @@ with sync_playwright() as playwright:
     expect(page.get_by_text('X login is not ready yet.', exact=False)).to_be_visible()
     assert state_reads > reads
     assert not mutations
+    toggle.uncheck()
+    card.get_by_role('button', name='Switch account', exact=True).click()
+    expect(toggle).to_be_checked()
+    expect(page.locator('#x-signin-command')).to_have_value('cd ~/socialboss && sh scripts/connect-account.sh x --fresh')
+    expect(card.locator('.badge')).to_have_text('Not connected')
+    expect(card.get_by_text('Your saved login stays in place until the new sign-in is verified.', exact=True)).to_be_visible()
+    card.get_by_role('button', name='Copy sign-in command').click()
+    assert page.evaluate('window.copiedCommands.at(-1)') == 'cd ~/socialboss && sh scripts/connect-account.sh x --fresh'
     page.reload()
     expect(toggle).to_be_checked()
     expect(page.locator('#x-manual-steps')).to_be_visible()
@@ -61,6 +70,7 @@ with sync_playwright() as playwright:
     expect(card.get_by_role('button', name='Paste cookies', exact=True)).to_be_disabled()
     expect(card.get_by_role('button', name='Copy sign-in command')).to_be_enabled()
     expect(toggle).to_be_enabled()
+    expect(card.get_by_role('button', name='Switch account', exact=True)).to_be_enabled()
     saved = True
     card.get_by_role('button', name='Refresh connection').click()
     expect(card.locator('.badge')).to_have_text('Session saved')
@@ -84,6 +94,11 @@ with sync_playwright() as playwright:
     expect(toggle).not_to_be_checked()
     expect(page.locator('#x-manual-steps')).to_be_hidden()
     assert not mutations
+    terminal = False
+    page.reload()
+    card.get_by_role('button', name='Switch account', exact=True).click()
+    expect(page.get_by_text('Fresh X sign-in opened. Use @Idsspl_pvt.', exact=True)).to_be_visible()
+    assert mutations == ['/api/accounts/x/connect-fresh']
     assert not errors, errors
     browser.close()
 print('PASS: manual X setup, keyboard switch, persistence, command copy, busy controls, server-only status and mobile layout.')

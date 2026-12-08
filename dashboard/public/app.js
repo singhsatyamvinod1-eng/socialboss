@@ -78,6 +78,7 @@
     let clearingSession = false, sessionToClear = null;
     let changingNetworkMode = false;
     let manualXSetup = false;
+    let manualXFresh = false;
     try { manualXSetup = localStorage.getItem('socialboss-x-manual-setup') === 'on'; } catch { /* Optional UI preference. */ }
     const listPages = { posts: 0, stories: 0, calendar: 0, recovery: 0, history: 0, feed: 0, analyticsPosts: 0, analyticsUpdates: 0 };
     const locked = $('#dashboard-locked');
@@ -419,18 +420,19 @@
             <input id="x-manual-setup" type="checkbox" role="switch" aria-controls="x-manual-steps" ${manualXSetup ? 'checked' : ''}>
           </label>
           <div id="x-manual-steps" class="account-manual-steps" ${manualXSetup ? '' : 'hidden'}>
-            ${terminalLogin ? `<p>In MobaXterm's Ubuntu session with X11 forwarding, run this command. Sign in as <strong>@Idsspl_pvt</strong> in the window it opens.</p>
+            ${terminalLogin ? `<p>${manualXFresh ? 'Fresh sign-in: run' : "In MobaXterm's Ubuntu session with X11 forwarding, run"} this command${manualXFresh ? ' in your MobaXterm Ubuntu session with X11 forwarding' : ''}. Sign in as <strong>@Idsspl_pvt</strong> in the window it opens.</p>
               <label class="sr-only" for="x-signin-command">X server sign-in command</label>
-              <textarea id="x-signin-command" class="account-signin-command" rows="2" readonly spellcheck="false">cd ~/socialboss &amp;&amp; sh scripts/connect-account.sh x</textarea>
+              <textarea id="x-signin-command" class="account-signin-command" rows="2" readonly spellcheck="false">cd ~/socialboss &amp;&amp; sh scripts/connect-account.sh x${manualXFresh ? ' --fresh' : ''}</textarea>
               <button type="button" class="button secondary small" data-copy-x-command>${icon('layers')} Copy sign-in command</button>`
               : '<p>Choose Connect account or Verify / reconnect below, then sign in as <strong>@Idsspl_pvt</strong> in the window it opens.</p>'}
+            ${manualXFresh ? '<small>Your saved login stays in place until the new sign-in is verified.</small>' : ''}
             <small>A login in your regular browser is separate. Socialboss needs its own saved login.</small>
             <button type="button" class="button secondary small" data-refresh-x>${icon('refresh')} Refresh connection</button>
           </div>
         </div>` : ''}
         <div class="account-actions">
           ${terminalLogin ? '' : `<button type="button" class="button ${canLogin ? 'primary' : 'secondary'} small" data-connect="${escape(account.id)}" ${!canLogin || busy || state.offline ? 'disabled' : ''}>${connectLabel}</button>`}
-          ${!terminalLogin && ['linkedin', 'x'].includes(account.id) && hasSession ? `<button type="button" class="button secondary small" data-connect-fresh="${escape(account.id)}" ${busy || state.offline ? 'disabled' : ''}>Switch account</button>` : ''}
+          ${account.id === 'x' || (!terminalLogin && account.id === 'linkedin' && hasSession) ? `<button type="button" class="button secondary small" data-connect-fresh="${escape(account.id)}" ${(!terminalLogin && (busy || state.offline)) ? 'disabled' : ''}>${icon('users')} Switch account</button>` : ''}
           ${account.id === 'x' ? `<button type="button" class="button secondary small" data-import-x ${busy ? 'disabled' : ''}>Paste cookies</button>` : ''}
           ${canLogin || hasSession ? `<button type="button" class="button clear-session-button small" data-clear-session="${escape(account.id)}" title="${escape(clearHint)}" ${!hasSession || busy || !clearSupported ? 'disabled' : ''}>Clear saved session</button>` : ''}
         </div>
@@ -1831,6 +1833,16 @@
       }
       const switchAccount = event.target.closest('[data-connect-fresh]');
       if (switchAccount && !switchAccount.disabled) {
+        if (switchAccount.dataset.connectFresh === 'x' && state.features?.terminalSocialLogin === true) {
+          manualXSetup = true;
+          manualXFresh = true;
+          try { localStorage.setItem('socialboss-x-manual-setup', 'on'); } catch { /* Optional UI preference. */ }
+          const account = state.accounts.find(item => item.id === 'x');
+          if (account) switchAccount.closest('[data-account="x"]').outerHTML = accountCard(account);
+          $('#x-signin-command')?.focus();
+          toast('Fresh sign-in steps ready. Copy the command and run it in your Ubuntu session.');
+          return;
+        }
         switchAccount.disabled = true;
         try {
           const platform = switchAccount.dataset.connectFresh;
