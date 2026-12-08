@@ -42,9 +42,18 @@ with sync_playwright() as playwright:
         expect(page.locator('#accounts-grid [data-account="instagram"]')).to_be_visible()
         card = page.locator('#accounts-grid [data-account="x"]')
         expect(card.get_by_role('heading', name='X', exact=True)).to_be_visible()
-        expect(card).to_have_text('X')
-        expect(card.locator('a, button, input, textarea')).to_have_count(0)
-    assert not mutations
+        expect(card).to_have_text('X Connect account', use_inner_text=True)
+        expect(card.locator('a, input, textarea')).to_have_count(0)
+        button = card.get_by_role('button', name='Connect account', exact=True)
+        expect(button).to_be_enabled()
+        button.click()
+        if terminal:
+            dialog = page.get_by_role('dialog', name='Connect X account')
+            expect(dialog.get_by_text('@Idsspl_pvt', exact=True)).to_be_visible()
+            expect(dialog.locator('textarea')).to_have_value('cd ~/socialboss && sh scripts/connect-account.sh x --fresh')
+            dialog.get_by_role('button', name='Close').click()
+            expect(dialog).to_be_hidden()
+    assert mutations == ['/api/accounts/x/connect-fresh']
     assert not errors, errors
     browser.close()
-print('PASS: X shows only its name and icon for saved, disconnected and busy states.')
+print('PASS: Clean X card, manual server sign-in and fresh desktop login.')

@@ -205,6 +205,16 @@
         ├── post.json
         ├── caption.txt
         └── media/</pre><p class="field-hint">Your posts folder</p><code class="storage-root" id="storage-root"></code><p class="field-hint">Changing a post’s scheduled date moves its folder to the new date. Session cookies are stored separately.</p></div></dialog>
+  <dialog id="x-signin-dialog" class="details-dialog" aria-labelledby="x-signin-title">
+    <div class="dialog-heading"><h2 id="x-signin-title">Connect X account</h2></div>
+    <div class="details-content">
+      <p>In MobaXterm, run this command in your Ubuntu SSH session with X11 forwarding. Sign in as <strong>@Idsspl_pvt</strong> in the browser that opens.</p>
+      <label for="x-signin-command">Ubuntu sign-in command</label>
+      <textarea id="x-signin-command" class="account-signin-command" rows="2" readonly spellcheck="false">cd ~/socialboss &amp;&amp; sh scripts/connect-account.sh x --fresh</textarea>
+      <p>Keep the session open until the terminal confirms the login was saved.</p>
+    </div>
+    <div class="dialog-footer"><div><button type="button" class="button secondary" id="close-x-signin">Close</button><button type="button" class="button primary" data-copy-x-command>Copy sign-in command</button></div></div>
+  </dialog>
   <dialog id="import-x-dialog" class="details-dialog" aria-labelledby="import-x-title">
     <form id="import-x-form">
       <div class="dialog-heading"><h2 id="import-x-title">Paste X cookies</h2></div>
