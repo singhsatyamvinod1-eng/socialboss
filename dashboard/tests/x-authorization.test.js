@@ -5,6 +5,39 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { XAuthorization, xCallback } from '../lib/x-authorization.js';
+import { LiveAnalytics } from '../lib/live-analytics.js';
+import { buildSocialAnalytics } from '../lib/social-analytics.js';
+
+test('an existing OAuth grant discovers owned X posts without a browser session and preserves readings on a credit error', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sb-x-analytics-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  let credits = true;
+  const auth = new XAuthorization(root, { fetcher: async url => {
+    if (url.endsWith('/users/me')) return Response.json({ data: { id: '10', username: 'Idsspl_pvt' } });
+    assert.equal(new URL(url).pathname, '/2/users/10/tweets');
+    if (!credits) return new Response(null, { status: 402 });
+    if (new URL(url).searchParams.get('pagination_token') === 'page2')
+      return Response.json({ data: [{ author_id: '10', id: '12', public_metrics: { like_count: 2 } }] });
+    return Response.json({ data: [{ author_id: '10', id: '11', public_metrics: { impression_count: 21, reply_count: 0, like_count: 0 } },
+      { author_id: '999', id: '99', public_metrics: { like_count: 999 } }], meta: { next_token: 'page2' } });
+  } });
+  auth.session = { username: 'Idsspl_pvt', expiresAt: Date.now() + 120000 };
+  const live = new LiveAnalytics(root, { list: () => [] }, { accounts: async () => [] }, { collectOwned: true, xAuth: auth });
+  const selection = buildSocialAnalytics([], { range: 'all', platform: 'x' });
+  await live.start(selection);
+  await live.task;
+  const report = live.report(selection);
+  assert.equal(report.trackedPosts, 2);
+  assert.equal(report.summary.likes, 2);
+  assert.equal(report.summary.comments, 0);
+  assert.equal(report.summary.views, 21);
+  assert.equal(report.coverage.views.measured, 1);
+  credits = false;
+  await live.start(selection);
+  await live.task;
+  assert.match(live.job.results[0].diagnostics.warning, /credits/);
+  assert.equal(live.report(selection).summary.views, 21);
+});
 
 test('X approval is browser-bound, single-use, verified, persisted and renewable', async t => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'socialboss-x-test-'));

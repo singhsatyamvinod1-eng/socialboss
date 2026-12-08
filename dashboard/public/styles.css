@@ -977,12 +977,17 @@ select {
   gap:20px
 }
 
-/* Keep X directly underneath Facebook at each multi-column breakpoint. */
+/* Three social cards above two equally sized cards on a wide screen. */
 @media (min-width:1201px) {
-  .accounts-grid [data-account="x"] { grid-column:3; grid-row:2; }
+  #accounts-grid { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  .accounts-grid > article { grid-column:span 2; }
+  .accounts-grid [data-account="x"] { grid-column:4 / 7; grid-row:2; }
+  .accounts-grid [data-account="outlook"] { grid-column:1 / 4; grid-row:2; }
 }
 @media (min-width:521px) and (max-width:1200px) {
-  .accounts-grid [data-account="x"] { grid-column:1; grid-row:3; }
+  .accounts-grid [data-account="facebook"] { grid-column:2; grid-row:1; }
+  .accounts-grid [data-account="x"] { grid-column:2; grid-row:2; }
+  .accounts-grid [data-account="outlook"] { grid-column:1 / -1; }
 }
 
 .account-card {
@@ -2927,6 +2932,10 @@ input,select,textarea { min-width:0; }
 .recent-panel .post-thumb { width:48px;height:48px; }
 .account-card { padding:24px; gap:12px; }
 .account-card .account-actions { margin-top:auto; }
+.account-card .server-signin { grid-column:1/-1; width:100%; color:var(--text-muted); font-size:14px; }
+.server-signin summary { cursor:pointer; color:var(--text); padding:5px 0; }
+.server-signin p { margin:8px 0; }
+.server-signin code { overflow-wrap:anywhere; }
 .account-card small { overflow-wrap:anywhere; }
 .account-card .clear-session-button { color:var(--error-text); background:transparent; box-shadow:none; }
 .network-mode-panel .panel-heading,.phone-access-panel .panel-heading { padding:0; }

@@ -356,6 +356,7 @@
       if (state.worker?.type === 'login' && state.worker.platform === account.id) return 'Sign in in browser';
       return ({ saved: 'Session saved', expired: 'Sign in again', missing: 'Not connected', invalid: 'Reconnect needed', coming_soon: 'Coming next' })[account.session] || 'Not connected';
     }
+    let accountGridMarkup = '';
     function visibleAccounts() {
       // Keep planned channels visible while the server reports actual capabilities.
       const reported = new Map(state.accounts.map(account => [account.id, account]));
@@ -405,7 +406,7 @@
         : !hasSession ? 'No saved session on this device.' : 'Remove saved cookies and site storage from this device.';
       const description = canLogin
         ? account.publishing
-          ? account.session === 'saved' ? 'Login saved. Use Verify / reconnect to check access.' : 'Sign in to publish and check this channel.'
+          ? account.session === 'saved' ? (terminalLogin ? 'Login saved on the server.' : 'Login saved. Use Verify / reconnect to check access.') : 'Sign in to publish and check this channel.'
           : 'Sign in to save this channel. Publishing is coming later.'
         : account.postPreparation ? 'Create drafts for this channel.' : 'Connection is coming later.';
       const savedInfo = account.lastSaved ? `Session saved ${formatDate(account.lastSaved, true)}`
@@ -423,7 +424,7 @@
         <p>${escape(description)}</p>
         ${account.targetPage ? `<small>${account.id === 'x' ? 'Official profile' : 'Configured page'}: <a href="${escape(account.targetPage.url)}" target="_blank" rel="noopener noreferrer">${escape(account.targetPage.name)}</a></small>` : ''}
         <small>${escape(savedInfo)}</small>
-        ${terminalLogin && account.id !== 'x' ? `<small class="session-action-hint">On this server, sign in through your MobaXterm SSH tab with X11 forwarding. Run <code>cd ~/socialboss && ./scripts/connect-account.sh ${escape(account.id)}</code>, then refresh this page.</small>` : ''}
+        ${terminalLogin ? `<details class="server-signin"><summary>${hasSession ? 'How to verify or reconnect' : 'How to sign in'}</summary><p>In an SSH session with X11 forwarding, run this command, finish signing in, then refresh Accounts.</p><code>cd ~/socialboss &amp;&amp; ./scripts/connect-account.sh ${escape(account.id)}</code></details>` : ''}
         ${linkedinLoginHint}
         <div class="account-actions">
           ${terminalLogin ? '' : `<button type="button" class="button ${canLogin ? 'primary' : 'secondary'} small" data-connect="${escape(account.id)}" ${!canLogin || busy || state.offline ? 'disabled' : ''}>${connectLabel}</button>`}
@@ -482,7 +483,14 @@
       renderAssistantContext();
       if (currentView === 'assistant') void loadAssistant();
       $('#story-list').innerHTML = stories.length ? pagedList(stories, 'stories', 8, postRow) : empty('No stories yet.', 'Create a Story for Facebook or Instagram.', false);
-      $('#accounts-grid').innerHTML = accounts.map(accountCard).join('');
+      const accountGrid = $('#accounts-grid');
+      const accountMarkup = accounts.map(accountCard).join('');
+      if (accountMarkup !== accountGridMarkup) {
+        const expanded = [...accountGrid.querySelectorAll('details[open]')].map(el => el.closest('article').dataset.account);
+        accountGrid.innerHTML = accountMarkup;
+        for (const id of expanded) accountGrid.querySelector(`[data-account="${CSS.escape(id)}"] details`)?.setAttribute('open', '');
+        accountGridMarkup = accountMarkup;
+      }
       renderBackupControls();
       $('#account-result').hidden = !state.accountResult;
       if (state.accountResult) {
@@ -964,7 +972,8 @@
       if (sync) {
         const platforms = sync.results.map(result => `${result.platform}: ${result.measured}/${result.checked}${result.diagnostics?.sign_in_required ? ` (${result.diagnostics.sign_in_required} need sign-in)` : ''}`).join(' · ');
         const browserLimit = sync.eligible > sync.total ? ` ${sync.eligible - sync.total} posts were skipped because of the sync limit, a missing login, or an active browser task.` : '';
-        const detail = platforms ? ` ${platforms}.` : '';
+        const warnings = sync.results.map(result => result.diagnostics?.warning).filter(Boolean);
+        const detail = [platforms, ...warnings].filter(Boolean).map(value => ' ' + value).join('');
         const message = sync.status === 'running' ? `Reading social platforms${sync.platform ? ` · ${sync.platform}` : ''} · ${sync.checked}/${sync.total} posts checked.`
           : sync.status === 'failed' ? 'Sync stopped before finishing. Previously saved measurements are still available.'
           : sync.measured ? `Sync complete: read metrics for ${sync.measured} of ${sync.checked} posts.${detail}${browserLimit}`
@@ -1026,7 +1035,10 @@
           ? `${postReach.measured} of ${postReach.total} posts measured${postReach.kind === 'average-post' ? ' · average per post, not unique people' : ' · unique viewers of this post'}`
           : 'Sync metrics to read post reach'
         : summary.membersReached == null ? live ? 'Post reach not measured' : 'Audience reach not measured' : live || data.platform === 'all' ? coverage('membersReached') + (data.platform === 'all' ? ' · audiences may overlap' : '') : 'Unique audience reported by platform';
-      const cards = [['Impressions', summary.impressions, coverage('impressions'), 'eye'],
+      const cards = live && data.platform === 'x' ? [
+        ['Post views', summary.views, coverage('views'), 'eye'], ['Likes', summary.likes, coverage('likes'), 'heart'],
+        ['Replies', summary.comments, coverage('comments'), 'comment']
+      ] : [['Impressions', summary.impressions, coverage('impressions'), 'eye'],
         ['Clicks', summary.clicks, coverage('clicks'), 'cursor'],
         ['Likes', summary.likes, coverage('likes'), 'heart'],
         ['Comments', summary.comments, coverage('comments'), 'comment'],
@@ -1056,7 +1068,7 @@
       const postPanel = $('#analytics-post-panel');
       postPanel.hidden = !live || !data.postDetails?.length;
       if (!postPanel.hidden) $('#analytics-posts').innerHTML = pagedList(data.postDetails, 'analyticsPosts', 8, post => {
-        const values = [['Impressions', post.impressions], ['Views', post.views], ['Clicks', post.clicks],
+        const values = post.platform === 'x' ? [['Post views', post.views], ['Likes', post.likes], ['Replies', post.comments], ['Reposts', post.reposts]] : [['Impressions', post.impressions], ['Views', post.views], ['Clicks', post.clicks],
           ['Likes', post.likes], ['Reactions', post.reactions], ['Comments', post.comments],
           ['Members reached', post.membersReached]].filter(([,value]) => value !== null && value !== undefined);
         return `<article class="analytics-update"><div class="analytics-update-heading"><div class="analytics-update-title">${badge(post.platform)}<a class="text-link" href="${escape(post.postUrl)}" target="_blank" rel="noopener noreferrer">${escape((post.text || 'View post').slice(0, 100))}</a></div><div class="activity-times">${activityTime(post.publishedAt, 'Published', data.timezone)}${activityTime(post.recordedAt, 'Measured', data.timezone)}</div></div><p class="analytics-update-period">${escape(post.source)}</p><div class="analytics-update-metrics">${values.map(([label, value]) => `<span>${escape(label)}: <strong>${escape(analyticsCount(value))}</strong></span>`).join('')}</div></article>`;

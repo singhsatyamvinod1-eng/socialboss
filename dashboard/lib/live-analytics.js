@@ -105,7 +105,8 @@ export function buildLiveReport(report, posts, samples) {
 }
 
 export class LiveAnalytics {
-  constructor(root, store, automation, { now = () => Date.now(), collectOwned = false } = {}) {
+  constructor(root, store, automation, { now = () => Date.now(), collectOwned = false, xAuth = null } = {}) {
+    this.xAuth = xAuth;
     this.folder = path.join(root, 'analytics'); this.store = store; this.automation = automation;
     this.now = now; this.collectOwned = collectOwned; this.samples = {}; this.ownedPosts = []; this.ownedCursors = {};
     this.job = null; this.revision = 0;
@@ -174,6 +175,9 @@ export class LiveAnalytics {
     try {
       const accounts = await this.automation.accounts();
       const ready = new Set(accounts.filter(account => account.session === 'saved').map(account => account.id));
+      // Browser sessions and API authorization are separate. Only explicit syncs read the X API.
+      const xAuthorized = this.collectOwned && Boolean(this.xAuth?.status().username);
+      if (xAuthorized) ready.delete('x');
       const busyPlatform = this.automation.busy?.platform;
       // Readers use independent contexts and never save browser sessions. Leave the active account alone.
       const groups = platforms.filter(platform => ready.has(platform.id) && platform.id !== busyPlatform &&
@@ -181,6 +185,8 @@ export class LiveAnalytics {
         ((this.collectOwned && ownedPlatforms.has(platform.id)) || tracked.some(post => post.platform === platform.id))).map(platform => ({ platform,
         posts: tracked.filter(post => post.platform === platform.id && post.source === 'Socialboss published post').slice(0, 15),
         owned: this.collectOwned && ownedPlatforms.has(platform.id) }));
+      if (xAuthorized && !automatic && ['all', 'x'].includes(report.platform))
+        groups.push({ platform: platforms.find(platform => platform.id === 'x'), posts: [], oauth: true });
       if (!groups.length) throw new AppError('Connect an IDSSPL account or wait for its active browser task, then sync again.');
       this.job = { status: 'running', total: groups.reduce((sum, group) => sum + group.posts.length + (group.owned ? 12 : 0), 0),
         eligible: tracked.length, checked: 0, measured: 0, startedAt: new Date(this.now()).toISOString(), results: [] };
@@ -191,7 +197,16 @@ export class LiveAnalytics {
     } finally { this.starting = false; }
   }
   async run(groups, { automatic = false } = {}) {
-    for (const { platform, posts, owned } of groups) {
+    for (const { platform, posts, owned, oauth } of groups) {
+      if (oauth) {
+        this.job.platform = platform.name;
+        let result;
+        try { result = await this.xAuth.readOwnedPosts(); }
+        catch (error) { result = { posts: [], warning: error instanceof AppError ? error.message : 'X could not return post metrics.' }; }
+        this.job.total += result.posts.length;
+        await this.saveOwned(platform, result, true);
+        continue;
+      }
       if (owned) {
         // Refresh recent posts on every sync. Backfilling older posts must not
         // leave the newest post's counters unchanged for hours.
@@ -252,6 +267,10 @@ export class LiveAnalytics {
       result = JSON.parse(await fs.readFile(resultFile, 'utf8'));
     } catch { /* Preserve previous readings when a platform is unavailable. */ }
     finally { await Promise.all([requestFile, resultFile].map(file => fs.unlink(file).catch(() => {}))); }
+    await this.saveOwned(platform, result, latestOnly);
+  }
+  async saveOwned(platform, result, latestOnly) {
+    await fs.mkdir(this.folder, { recursive: true });
     const incoming = Array.isArray(result.posts) ? result.posts.filter(post => post.platform === platform.id &&
       typeof post.postUrl === 'string' && typeof post.source === 'string') : [];
     const merged = new Map(this.ownedPosts.map(post => [`${post.platform}:${post.postUrl}`, post]));

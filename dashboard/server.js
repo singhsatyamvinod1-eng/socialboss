@@ -173,7 +173,7 @@ export async function createApplication(projectRoot, {
   await commentHistory.initialize();
   const socialAnalytics = new SocialAnalytics(projectRoot);
   await socialAnalytics.initialize();
-    const liveAnalytics = new LiveAnalytics(projectRoot, store, automation, { collectOwned: true });
+    const liveAnalytics = new LiveAnalytics(projectRoot, store, automation, { collectOwned: true, xAuth });
   await liveAnalytics.initialize();
   const engagement = new Engagement(store, automation, commentHistory);
   const feedReplies = new FeedReplies(projectRoot, automation, model, commentHistory);

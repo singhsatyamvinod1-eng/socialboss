@@ -57,6 +57,17 @@ with sync_playwright() as playwright:
     page.reload()
     expect(card.get_by_text('Connected', exact=True)).to_be_visible()
     expect(card.get_by_role('button', name='Verify connection')).to_be_visible()
+    grid = page.locator('#accounts-grid')
+    for width in (1600, 900, 390):
+        page.set_viewport_size(dict(width=width, height=950))
+        boxes = {item.get_attribute('data-account'): item.bounding_box() for item in grid.locator('article').all()}
+        x, fb, mail = (boxes[key] for key in ('x', 'facebook', 'outlook'))
+        assert x['y'] >= fb['y'] + fb['height'] - 1
+        if width > 1200:
+            first = boxes['linkedin']
+            gap = boxes['instagram']['x'] - (first['x'] + first['width'])
+            assert abs(x['x'] - (mail['x'] + mail['width']) - gap) < 2
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     assert mutations == []
     assert not errors, errors
     browser.close()

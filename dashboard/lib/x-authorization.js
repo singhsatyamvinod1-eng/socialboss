@@ -90,9 +90,9 @@ export class XAuthorization {
     if (!response.ok) throw new AppError('X could not verify the signed-in account. Check the app’s X API access.',
       response.status === 401 ? 401 : 502);
     const account = (await response.json().catch(() => ({}))).data;
-    if (!account?.id || account.username?.toLowerCase() !== expectedHandle.toLowerCase())
+    if (!/^\d+$/.test(account?.id) || account.username?.toLowerCase() !== expectedHandle.toLowerCase())
       throw new AppError('Choose @Idsspl_pvt on X and authorize again. No new account was connected.', 403);
-    return account.username;
+    return { userId: account.id, username: account.username };
   }
 
   async finish(params, cookie) {
@@ -103,15 +103,18 @@ export class XAuthorization {
       this.pending.delete(key);
       if (params.has('error') || !params.get('code')) throw new AppError('Authorization was cancelled. You can try again in Accounts.');
       const token = await this.token({ grant_type: 'authorization_code', code: params.get('code'), redirect_uri: xCallback, code_verifier: flow.verifier });
-      const username = await this.identity(token.access_token);
-      await this.save('session', { username, access: token.access_token, refresh: token.refresh_token || null,
+      const account = await this.identity(token.access_token);
+      await this.save('session', { ...account, access: token.access_token, refresh: token.refresh_token || null,
         verifiedAt: new Date(this.now()).toISOString(), expiresAt: this.now() + token.expires_in * 1000 });
       this.pending.clear();
     });
   }
 
   async verify() {
-    return this.exclusive(async () => {
+    return this.exclusive(() => this.verifySession());
+  }
+
+  async verifySession() {
       let session = this.session;
       if (!session) throw new AppError('Connect your X account first.');
       try {
@@ -123,13 +126,46 @@ export class XAuthorization {
             expiresAt: 0, tokenExpiresAt: this.now() + next.expires_in * 1000 };
           await this.save('session', session);
         }
-        const username = await this.identity(session.access);
-        await this.save('session', { ...session, username, expiresAt: session.tokenExpiresAt || session.expiresAt,
+        const account = await this.identity(session.access);
+        await this.save('session', { ...session, ...account, expiresAt: session.tokenExpiresAt || session.expiresAt,
           verifiedAt: new Date(this.now()).toISOString() });
       } catch (error) {
         if (error.status === 401 || error.status === 403) await this.save('session', null);
         throw error;
       }
+  }
+
+  async readOwnedPosts() {
+    return this.exclusive(async () => {
+      if (!this.session?.userId || this.session.expiresAt <= this.now() + 30_000) await this.verifySession();
+      const { userId, username, access } = this.session;
+      const url = new URL('https://api.x.com/2/users/' + userId + '/tweets');
+      url.search = new URLSearchParams({ 'tweet.fields': 'author_id,created_at,public_metrics', exclude: 'retweets', max_results: '100' });
+      const posts = new Map(), seen = new Set();
+      let warning = null;
+      do {
+        const response = await this.request(url.href, { headers: { Authorization: 'Bearer ' + access } });
+        if (!response.ok) {
+          warning = ({ 401: 'Verify the X connection in Accounts.', 402: 'X requires API credits to read posts for this app.',
+            403: 'X denied this app access to the post timeline.', 429: 'X reached its read limit. Try again later.' })[response.status] || 'X could not return post metrics.';
+          break;
+        }
+        const data = await response.json();
+        for (const tweet of data.data || []) {
+          if (tweet.author_id !== userId || !/^\d+$/.test(tweet.id)) continue;
+          const metrics = tweet.public_metrics || {};
+          posts.set(tweet.id, { platform: 'x', postUrl: `https://x.com/${username}/status/${tweet.id}`, text: tweet.text,
+            publishedAt: tweet.created_at, source: 'X API · @' + username, metrics: { views: metrics.impression_count,
+              likes: metrics.like_count, comments: metrics.reply_count, reposts: metrics.retweet_count } });
+        }
+        if (data.errors?.length) warning = 'X returned incomplete timeline data.';
+        const next = data.meta?.next_token;
+        if (!next) break;
+        if (seen.has(next) || seen.size >= 31) { warning = 'X returned only part of the account timeline.'; break; }
+        seen.add(next);
+        url.searchParams.set('pagination_token', next);
+      } while (true);
+      return { posts: [...posts.values()], warning };
     });
   }
 
