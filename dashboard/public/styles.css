@@ -972,17 +972,8 @@ select {
 
 .accounts-grid {
   display:grid;
-  grid-auto-flow:row dense;
   grid-template-columns:repeat(3,minmax(0,1fr));
   gap:20px
-}
-
-/* Keep X directly underneath Facebook at each multi-column breakpoint. */
-@media (min-width:1201px) {
-  .accounts-grid [data-account="x"] { grid-column:3; grid-row:2; }
-}
-@media (min-width:521px) and (max-width:1200px) {
-  .accounts-grid [data-account="x"] { grid-column:1; grid-row:3; }
 }
 
 .account-card {

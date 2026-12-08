@@ -1,4 +1,4 @@
-"""Manual setup never changes authentication; only server state reports a saved login."""
+"""The Accounts page omits X regardless of its saved state."""
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
@@ -36,78 +36,12 @@ with sync_playwright() as playwright:
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.route('https://socialboss.test/**', route_request)
-    page.add_init_script("""window.copiedCommands=[]; Object.defineProperty(navigator, 'clipboard', {
-        value:{writeText:async text=>window.copiedCommands.push(text)}});""")
     page.goto('https://socialboss.test/#accounts')
-    card = page.locator('[data-account="x"]')
-    facebook = page.locator('[data-account="facebook"]')
-    for width in (1440, 1024, 390):
-        page.set_viewport_size(dict(width=width, height=1000))
-        expect(card).to_be_visible()
-        fb_box = facebook.bounding_box()
-        x_box = card.bounding_box()
-        assert abs(fb_box['x'] - x_box['x']) < 1
-        assert x_box['y'] >= fb_box['y'] + fb_box['height']
-    page.set_viewport_size(dict(width=1440, height=1000))
-    toggle = card.get_by_role('switch', name="Manual setup I'll sign in and connect X myself")
-    expect(card.locator('.badge')).to_have_text('Not connected')
-    expect(page.locator('#x-manual-steps')).to_be_hidden()
-    toggle.focus()
-    page.keyboard.press('Space')
-    expect(page.locator('#x-manual-steps')).to_be_visible()
-    expect(card.locator('.badge')).to_have_text('Not connected')
-    card.get_by_role('button', name='Copy sign-in command').click()
-    assert page.evaluate('window.copiedCommands') == ['cd ~/socialboss && sh scripts/connect-account.sh x']
-    reads = state_reads
-    card.get_by_role('button', name='Refresh connection').click()
-    expect(page.get_by_text('X login is not ready yet.', exact=False)).to_be_visible()
-    assert state_reads > reads
+    for saved, busy, terminal in [(False, False, True), (True, True, True), (True, False, False)]:
+        page.reload()
+        expect(page.locator('#accounts-grid [data-account="instagram"]')).to_be_visible()
+        expect(page.locator('#accounts-grid [data-account="x"]')).to_have_count(0)
     assert not mutations
-    toggle.uncheck()
-    card.get_by_role('button', name='Switch account', exact=True).click()
-    expect(toggle).to_be_checked()
-    expect(page.locator('#x-signin-command')).to_have_value('cd ~/socialboss && sh scripts/connect-account.sh x --fresh')
-    expect(card.locator('.badge')).to_have_text('Not connected')
-    expect(card.get_by_text('Your saved login stays in place until the new sign-in is verified.', exact=True)).to_be_visible()
-    card.get_by_role('button', name='Copy sign-in command').click()
-    assert page.evaluate('window.copiedCommands.at(-1)') == 'cd ~/socialboss && sh scripts/connect-account.sh x --fresh'
-    page.reload()
-    expect(toggle).to_be_checked()
-    expect(page.locator('#x-manual-steps')).to_be_visible()
-    busy = True
-    page.reload()
-    expect(card.get_by_role('button', name='Paste cookies', exact=True)).to_be_disabled()
-    expect(card.get_by_role('button', name='Copy sign-in command')).to_be_enabled()
-    expect(toggle).to_be_enabled()
-    expect(card.get_by_role('button', name='Switch account', exact=True)).to_be_enabled()
-    saved = True
-    card.get_by_role('button', name='Refresh connection').click()
-    expect(card.locator('.badge')).to_have_text('Session saved')
-    expect(page.get_by_text('X login saved. Account access is checked when you use it.', exact=True)).to_be_visible()
-    artifacts = PUBLIC.parent / 'test-artifacts' / 'x-manual-setup'
-    artifacts.mkdir(parents=True, exist_ok=True)
-    saved = False
-    busy = False
-    page.reload()
-    card.screenshot(path=str(artifacts / 'desktop.png'))
-    page.set_viewport_size(dict(width=390, height=844))
-    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    command_box = page.locator('#x-signin-command').bounding_box()
-    copy_box = card.get_by_role('button', name='Copy sign-in command').bounding_box()
-    assert command_box['height'] <= 90
-    assert copy_box['y'] >= command_box['y'] + command_box['height']
-    assert abs(copy_box['width'] - command_box['width']) <= 2
-    card.screenshot(path=str(artifacts / 'mobile.png'))
-    toggle.uncheck()
-    page.reload()
-    expect(toggle).not_to_be_checked()
-    expect(page.locator('#x-manual-steps')).to_be_hidden()
-    assert not mutations
-    terminal = False
-    page.reload()
-    card.get_by_role('button', name='Switch account', exact=True).click()
-    expect(page.get_by_text('Fresh X sign-in opened. Use @Idsspl_pvt.', exact=True)).to_be_visible()
-    assert mutations == ['/api/accounts/x/connect-fresh']
     assert not errors, errors
     browser.close()
-print('PASS: manual X setup, keyboard switch, persistence, command copy, busy controls, server-only status and mobile layout.')
+print('PASS: Accounts omits X for saved, disconnected and busy states.')
