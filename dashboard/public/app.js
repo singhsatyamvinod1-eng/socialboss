@@ -487,7 +487,7 @@
       renderAssistantContext();
       if (currentView === 'assistant') void loadAssistant();
       $('#story-list').innerHTML = stories.length ? pagedList(stories, 'stories', 8, postRow) : empty('No stories yet.', 'Create a Story for Facebook or Instagram.', false);
-      $('#accounts-grid').innerHTML = accounts.map(accountCard).join('');
+      $('#accounts-grid').innerHTML = accounts.filter(account => account.id !== 'x').map(accountCard).join('');
       renderBackupControls();
       $('#account-result').hidden = !state.accountResult;
       if (state.accountResult) {
