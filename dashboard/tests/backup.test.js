@@ -36,6 +36,7 @@ async function populated(t) {
   await writeJson(path.join(root, 'feed-replies', 'last-run.json'), { id: 'run', status: 'running', startedAt: stamp, items: [] });
   await writeJson(path.join(root, 'analytics', 'auto-sync.json'), { enabled: true, intervalMinutes: 20, nextAt: stamp });
   await writeJson(path.join(root, 'analytics', 'social-metrics.json'), { records: [] });
+  await writeJson(path.join(root, 'comment-history', 'state.json'), { followups: { enabled: true, nextAt: stamp } });
   await writeJson(path.join(root, '.assistant', 'brand.json'), { name: 'Fixture brand', about: 'Our work', tone: 'Clear', rules: '', updatedAt: stamp });
   await writeJson(path.join(root, '.assistant', 'prompts.json'), { schemaVersion: 1, prompts: [
     { id: '21a71111-1111-4111-8111-111111111111', title: 'Explain results', prompt: 'Explain my latest results in simple terms.', createdAt: stamp },
@@ -73,6 +74,8 @@ test('preview then restore preserves media while pending posts become drafts and
   assert.equal(post.status, 'draft'); assert.equal(post.mode, 'draft'); assert.equal(post.scheduledAt, null);
   assert.equal(loaded.get('feed-replies/settings.json').autoEnabled, false);
   assert.equal(loaded.get('analytics/auto-sync.json').enabled, false);
+  assert.equal(loaded.get('comment-history/state.json').followups.enabled, false);
+  assert.equal(loaded.get('comment-history/state.json').followups.paused, true);
   assert.equal(loaded.get('feed-replies/last-run.json').status, 'interrupted');
   assert.equal(loaded.get('.assistant/brand.json').name, 'Fixture brand');
   assert.equal(loaded.get('.assistant/prompts.json').prompts[0].title, 'Explain results');

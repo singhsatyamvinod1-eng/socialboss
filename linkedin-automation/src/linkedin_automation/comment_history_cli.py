@@ -182,7 +182,82 @@ class CommentInspector:
             buttons.click()
             self.page.wait_for_timeout(500)
             comment, row = self.locate()
-        return self.metrics(comment, row)
+        result = self.metrics(comment, row)
+        result['followupReplies'] = self.followup_candidates(comment)
+        return result
+
+    def followup_candidates(self, comment):
+        """Only a rendered reply container belonging to the verified own thread."""
+        snapshot = self.adapter.scan()
+        own = next((item for item in snapshot['comments']
+                    if item.get('platformCommentId') == comment.get('platformCommentId')
+                    and item['author'].casefold() == self.username.casefold()), None)
+        anchor = self.entry.get('threadParent') or self.entry.get('parent') or own
+        if not own or not anchor or not re.fullmatch(r'\d+', str(anchor.get('platformCommentId') or '')):
+            return []
+        roots = [item for item in snapshot['comments']
+                 if item.get('platformCommentId') == anchor['platformCommentId']]
+        if len(roots) != 1:
+            return []
+        own_keys = self.adapter.rows.get(own['id'], [])
+        root_keys = self.adapter.rows.get(roots[0]['id'], [])
+        if len(own_keys) != 1 or len(root_keys) != 1:
+            return []
+        keys = self.adapter.root.evaluate(r"""(root,{ownKey,rootKey})=>{
+          const own=root.querySelector(`[data-socialboss-comment="${ownKey}"]`);
+          const anchor=root.querySelector(`[data-socialboss-comment="${rootKey}"]`);
+          if(!own||!anchor)return [];
+          const childFor=(branch,node)=>[...branch.children].find(c=>c===node||c.contains(node));
+          for(let branch=anchor.parentElement,i=0;branch&&i<8;i++,branch=branch.parentElement){
+            if(branch===root||branch.matches('main,[role=main],[role=dialog],body'))break;
+            const controls=[...branch.querySelectorAll('button,[role=button]')].filter(e=>
+              /^(?:View|Hide) replies(?:\s*\([\d,.kKmM]+\))?$|^View all [\d,.kKmM]+ replies$|^Hide all replies$/i.test(e.innerText.trim()));
+            if(controls.length>1)break;
+            if(controls.length!==1||!branch.contains(own))continue;
+            const anchorChild=childFor(branch,anchor),controlChild=childFor(branch,controls[0]);
+            let replyChild;
+            if(own!==anchor)replyChild=childFor(branch,own);
+            else {
+              const candidates=[...branch.children].filter(c=>c!==anchorChild&&c!==controlChild&&
+                c.querySelector('[data-socialboss-comment]'));
+              if(candidates.length!==1)return [];
+              replyChild=candidates[0];
+            }
+            if(!replyChild||replyChild===anchorChild||replyChild===controlChild)continue;
+            return [...replyChild.querySelectorAll('[data-socialboss-comment]')]
+              .map(e=>e.getAttribute('data-socialboss-comment'));
+          }
+          return [];
+        }""", dict(ownKey=own_keys[0], rootKey=root_keys[0]))
+        allowed = {identity for identity, values in self.adapter.rows.items()
+                   if len(values) == 1 and values[0] in keys}
+        mention = re.compile(r'@' + re.escape(self.username) + r'(?![A-Za-z0-9_.])', re.I)
+        return [item for item in snapshot['comments'] if item['id'] in allowed
+                and item['author'].casefold() != self.username.casefold()
+                and re.fullmatch(r'\d+', str(item.get('platformCommentId') or ''))
+                and item.get('time') and mention.search(item['text'])]
+
+    def followup(self, target, text, expected_account):
+        if not re.fullmatch(r'[A-Za-z0-9_.]+', expected_account or ''):
+            raise WorkflowError('A verified Instagram account is required for follow-up replies.')
+        observation = self.check()
+        if self.username.casefold() != expected_account.casefold():
+            raise WorkflowError('The saved Instagram login is not the configured account. Nothing was sent.')
+        matches = [item for item in observation['followupReplies']
+                   if item.get('platformCommentId') == target.get('platformCommentId')
+                   and item['author'] == target.get('author') and item['text'] == target.get('text')]
+        if len(matches) != 1:
+            raise WorkflowError('The response is no longer uniquely visible in this comment thread. Nothing was sent.')
+        if not isinstance(text, str) or not text.strip() or len(text) > 240 or '\n' in text or '\r' in text:
+            raise WorkflowError('Enter one short follow-up reply.')
+        try:
+            self.adapter.comment(text.strip(), matches[0])
+        finally:
+            self.submitted = self.adapter.submitted
+        reference = self.adapter.sent_comment or {}
+        if not re.fullmatch(r'\d+', str(reference.get('platformCommentId') or '')) or reference.get('author', '').casefold() != self.username.casefold():
+            raise WorkflowError('Follow-up was submitted but its exact identity was not verified. Check Instagram.')
+        return dict(status='confirmed', message='Follow-up reply verified on Instagram.', sentComment=reference)
 
     def delete(self, *, prepare_only=False):
         identity = (self.entry.get("reference") or {}).get("platformCommentId")
@@ -247,15 +322,18 @@ def main():
     job = json.loads(args.request.read_text(encoding="utf-8"))
     inspector = None
     try:
-        if job["action"] not in {"check", "locate", "delete"} or not 1 <= len(job["entries"]) <= 10:
+        if job["action"] not in {"check", "locate", "delete", "followup"} or not 1 <= len(job["entries"]) <= 10:
             raise WorkflowError("Invalid comment history job.")
         settings = Settings(args.profile_dir, platform="instagram", headless=True, channel="chrome")
         with browser_page(settings, save_session=False) as page:
-            if job["action"] in {"locate", "delete"}:
+            if job["action"] in {"locate", "delete", "followup"}:
                 if len(job["entries"]) != 1:
                     raise WorkflowError("Choose one selected comment at a time.")
                 inspector = CommentInspector(page, job["entries"][0])
-                result = inspector.delete() if job["action"] == "delete" else inspector.verify_identity()
+                if job['action'] == 'followup':
+                    result = inspector.followup(job.get('target') or {}, job.get('text'), job.get('expectedAccount'))
+                else:
+                    result = inspector.delete() if job["action"] == "delete" else inspector.verify_identity()
             else:
                 observations = []
                 for entry in job["entries"]:

@@ -1323,7 +1323,18 @@
       if (status.textContent !== message) status.textContent = message;
       status.hidden = !message;
     }
+    let followupDirty = false, savingFollowups = false;
     function renderCommentHistory() {
+      const followups = state.followups;
+      $('#followup-panel').hidden = !state.features?.followupReplies;
+      if (!followupDirty && !savingFollowups) $('#followup-enabled').checked = followups?.enabled === true;
+      $('#save-followups').disabled = savingFollowups;
+      $('#resume-followups').hidden = !followups?.paused;
+      $('#resume-followups').disabled = savingFollowups || Boolean(followups?.running);
+      $('#followup-status').textContent = state.offline ? 'Offline. Follow-up replies are paused.' : followups?.message || 'Off. Turn on to answer new responses.';
+      $('#followup-times').innerHTML = activityTime(followups?.lastAt, 'Last check') +
+        (followups?.enabled && !followups?.paused ? activityTime(followups.nextAt, 'Next check') : '') +
+        (followups?.confirmed ? `<span>${escape(followups.confirmed)} follow-up replies verified</span>` : '');
       const history = state.commentHistory;
       const entries = history?.entries || [], summary = history?.summary || {};
       $('#check-comment-history').disabled = state.offline || !state.features?.commentHistory || Boolean(state.worker) || checkingHistory || history?.check?.status === 'running' || !entries.some(entry => !entry.deletedAt && ['pending', 'confirmed', 'needs_attention'].includes(entry.status));
@@ -1348,16 +1359,31 @@
         return `<article class="comment-card history-card"><div class="engagement-heading"><strong>${escape(heading)}</strong>${activityTime(entry.createdAt, 'Recorded')}</div>
           ${entry.parent ? `<p class="field-hint">Reply to ${escape(entry.parent.author)}: ${escape(entry.parent.text)}</p>` : ''}
           ${entry.parent && link ? '<p class="field-hint">On Instagram, find the comment above and expand “View all replies” to see your reply.</p>' : ''}
-          <p class="history-comment-text">${escape(entry.text)}</p>
+          ${entry.source === 'follow-up' ? '<span class="badge published">Follow-up reply</span>' : ''}<p class="history-comment-text">${escape(entry.text)}</p>
           <p class="field-hint">${escape((entry.hashtags || []).map(tag => '#' + tag).join(' '))}</p>
           <div class="history-metrics"><span>Likes: <strong>${metric?.likes ?? '—'}</strong></span><span>Replies: <strong>${metric?.replyCount ?? (metric ? `${metric.replies?.length || 0} loaded` : '—')}</strong></span>${entry.lastCheckedAt ? `<span>Checked ${escape(formatDate(entry.lastCheckedAt, true))}</span>` : '<span>Not checked yet</span>'}</div>
           ${entry.checkStatus && entry.checkStatus !== 'found' ? `<p class="field-hint">${escape(entry.checkMessage)}</p>` : ''}
           ${entry.deleteMessage ? `<p class="field-hint">${escape(entry.deleteMessage)}</p>` : ''}<div class="activity-times">${activityTime(entry.deletedAt, 'Deleted')}</div>
           ${(metric?.replies || []).length ? `<details class="history-replies"><summary>View received replies (${metric.replies.length} loaded)</summary>${metric.replies.map(reply => `<div class="comment-card"><strong>${escape(reply.author)}</strong><p>${escape(reply.text)}</p>${reply.time ? `<small>${escape(formatDate(reply.time, true))}</small>` : ''}</div>`).join('')}</details>` : ''}
+          ${Object.keys(entry.followups || {}).length ? `<details class="history-replies"><summary>Follow-up activity (${Object.keys(entry.followups).length})</summary>${Object.values(entry.followups).map(reply => `<div class="comment-card"><strong>${escape(reply.target?.author || 'Response')} · ${escape(reply.status === 'confirmed' ? 'Replied' : reply.status === 'needs_attention' || reply.status === 'pending' ? 'Check needed' : reply.status === 'drafting' ? 'Preparing reply' : 'Not sent')}</strong><p>${escape(reply.text || reply.message || '')}</p><div class="activity-times">${activityTime(reply.updatedAt, 'Updated')}</div></div>`).join('')}</details>` : ''}
           <div class="detail-actions">${link ? `<a class="button secondary small" href="${escape(link)}" target="_blank" rel="noopener noreferrer">View on Instagram ↗</a>` : ''}${canReviewComment(entry) ? `<button class="button danger small" type="button" data-delete-history-comment="${escape(entry.id)}" ${state.offline ? 'disabled' : ''}>Delete comment</button>` : ''}</div></article>`;
       }) || '<p class="field-hint">Your Socialboss comments will appear here after you send them. Preview drafts are not added.</p>';
       renderDeleteCommentControls();
     }
+    $('#followup-enabled').addEventListener('change', () => { followupDirty = true; });
+    async function saveFollowups(resume = false) {
+      if (savingFollowups || !state.features?.followupReplies) return;
+      savingFollowups = true; renderCommentHistory();
+      try {
+        await api('/api/comment-history/followups/settings', 'POST', { enabled: resume || $('#followup-enabled').checked, resume });
+        followupDirty = false;
+        await refresh();
+        toast(resume ? 'Follow-up replies resumed. Uncertain attempts stay reserved.' : 'Follow-up reply settings saved.');
+      } catch (error) { toast(error.message, true); }
+      finally { savingFollowups = false; renderCommentHistory(); }
+    }
+    $('#followup-form').addEventListener('submit', event => { event.preventDefault(); void saveFollowups(); });
+    $('#resume-followups').addEventListener('click', () => { void saveFollowups(true); });
     async function maybeCheckMorningHistory() {
       if (state.offline || !state.features?.commentHistory || document.hidden || checkingMorningHistory || state.worker) return;
       const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());

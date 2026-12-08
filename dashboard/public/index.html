@@ -117,6 +117,14 @@
         <section id="view-history" class="view" hidden>
           <div class="page-heading"><div><p class="eyebrow">YOUR SOCIALBOSS COMMENTS</p><h1>Comment history.</h1><p>Likes, replies and the history of comments sent by Socialboss.</p></div></div>
           <div class="stats" id="comment-history-stats"></div>
+          <section class="panel followup-panel" id="followup-panel" hidden aria-labelledby="followup-title">
+            <form id="followup-form">
+              <div><h2 id="followup-title">Keep the conversation going</h2><p>Reply to new English responses that mention you in your saved comment threads. Checks in batches every 20 minutes while Socialboss is online.</p></div>
+              <div class="followup-controls"><label class="feed-auto-toggle"><input id="followup-enabled" type="checkbox">Reply to responses automatically</label><button type="submit" class="button secondary small" id="save-followups">Save</button><button type="button" class="button secondary small" id="resume-followups" hidden>Resume after checking</button></div>
+              <p class="field-hint">Uses your daily reply limit and quiet hours. Your own comments and previously handled responses are skipped.</p>
+              <p id="followup-status" role="status"></p><div id="followup-times" class="activity-times"></div>
+            </form>
+          </section>
           <section class="panel history-panel">
             <div class="panel-heading"><div><h2>Comment history</h2><p>Checks automatically on your first dashboard visit each day after 6:00 AM, India time.</p></div><div class="detail-actions"><button type="button" class="button primary small" id="check-comment-history">Check now</button><a class="button secondary small" href="/api/comment-history/export" download>Export history</a></div></div>
             <p id="comment-history-status" role="status" aria-live="polite">No checks yet.</p>

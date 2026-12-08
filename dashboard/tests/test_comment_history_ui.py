@@ -15,6 +15,8 @@ entry = dict(id=comment_id, text='<script>Thanks for the lovely comment!</script
 requests = []
 worker = None
 saved_reference = entry['reference'].copy()
+followups = dict(enabled=False, paused=False, message='Off. No follow-up replies will be sent.', confirmed=0,
+    lastAt=None, nextAt=None)
 history = dict(timezone='Asia/Kolkata', lastAutoDate=None, check=None, entries=[entry],
     summary=dict(tracked=1, likes=7, likesKnown=1, replies=1, repliesKnown=1, repliesPartial=True))
 
@@ -24,7 +26,15 @@ def route_request(route):
     if path == '/api/state':
         return route.fulfill(json=dict(token='fixture', posts=[],
             accounts=[dict(id='instagram', name='Instagram', session='saved', login=True, publishing=True)],
-            worker=worker, features=dict(commentHistory=True, locateComment=True), commentHistory=history, storageRoot='fixture'))
+            worker=worker, features=dict(commentHistory=True, locateComment=True, followupReplies=True),
+            commentHistory=history, followups=followups, storageRoot='fixture'))
+    if path == '/api/comment-history/followups/settings':
+        body = route.request.post_data_json
+        requests.append(dict(path=path, body=body))
+        followups.update(enabled=body['enabled'], paused=False if body['resume'] else followups['paused'],
+            message='Watching for new replies.' if body['enabled'] else 'Off. No follow-up replies will be sent.',
+            nextAt='2026-10-08T01:20:00Z' if body['enabled'] else None)
+        return route.fulfill(json=followups)
     if path == '/api/comment-history/check':
         body = route.request.post_data_json
         requests.append(dict(path=path, body=body))
@@ -111,6 +121,24 @@ with sync_playwright() as playwright:
     assert '<script>Thanks for the lovely comment!</script>' in page.locator('#comment-history-list').inner_text()
     assert page.get_by_role('button', name='Delete comment', exact=True).count() == 0
     assert page.get_by_role('link', name='Export history', exact=True).get_attribute('href') == '/api/comment-history/export'
+    # Explicit enable/disable and pause recovery only change the saved schedule.
+    page.get_by_label('Reply to responses automatically', exact=True).check()
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    assert page.get_by_label('Reply to responses automatically', exact=True).is_checked()
+    page.locator('#save-followups').click()
+    page.get_by_text('Watching for new replies.', exact=True).wait_for()
+    assert requests[-1]['body'] == dict(enabled=True, resume=False)
+    assert page.get_by_text('Next check', exact=False).is_visible()
+    followups.update(paused=True, message='Paused. Check the uncertain follow-up on Instagram.')
+    page.reload()
+    page.get_by_role('button', name='Resume after checking', exact=True).click()
+    page.get_by_text('Watching for new replies.', exact=True).wait_for()
+    assert requests[-1]['body'] == dict(enabled=True, resume=True)
+    page.get_by_label('Reply to responses automatically', exact=True).uncheck()
+    page.locator('#save-followups').click()
+    page.get_by_text('Off. No follow-up replies will be sent.', exact=True).wait_for()
+    page.screenshot(path=str(artifacts / 'followup-controls-mobile.png'), full_page=True)
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     assert not errors, errors
     browser.close()
 print('PASS: morning check once, manual check, metrics, escaping, deletion confirmation, retained history and mobile UI.')

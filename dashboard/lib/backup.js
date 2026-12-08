@@ -236,6 +236,7 @@ export class ContentBackup {
         if (name === 'analytics/auto-sync.json') Object.assign(data, { enabled: false, nextAt: null, status: 'Restored from backup. Automatic collection is off.' });
         if (name === 'feed-replies/last-run.json' && data.status === 'running') Object.assign(data, { status: 'interrupted', finishedAt: restoredAt, message: 'Restored run. Check Instagram before sending again.' });
         if (name === 'comment-history/state.json' && data.check?.status === 'running') Object.assign(data.check, { status: 'interrupted', finishedAt: restoredAt, message: 'Restored check. Run a fresh check when ready.' });
+        if (name === 'comment-history/state.json' && data.followups) Object.assign(data.followups, { enabled: false, nextAt: null, paused: true, message: 'Restored follow-ups. Review history before enabling.' });
       }
       for (const file of valid.files) {
         await this.safePath(file.path);

@@ -53,6 +53,7 @@ export class CommentHistory {
         text: record.text, hashtags: record.matchedHashtags || record.hashtags || [], model: record.model || previous?.model || null,
         runId: record.runId || previous?.runId || null, status: record.status, message: record.message,
         reference: record.sentComment || previous?.reference || null,
+        threadParent: extra.threadParent || previous?.threadParent || null,
         updatedAt: new Date(this.now()).toISOString() };
       if (!previous && extra.createdAt) entry.createdAt = extra.createdAt;
       await writeJson(path.join(this.folder, 'entries', `${id}.json`), entry);
@@ -75,14 +76,14 @@ export class CommentHistory {
     const part = key => parts.find(item => item.type === key).value;
     return Number(part('hour')) < this.meta.autoAfterHour ? null : `${part('year')}-${part('month')}-${part('day')}`;
   }
-  async startCheck({ automatic = false } = {}) {
+  async startCheck({ automatic = false, entryIds = null, reservation = null } = {}) {
     const day = automatic ? this.morningDate() : null;
     if (automatic && (!day || day === this.meta.lastAutoDate)) return { started: false, reason: day ? 'already_checked' : 'before_morning' };
-    if (this.automation.busy || this.task || this.checkStarting) {
+    if ((this.automation.busy && this.automation.busy !== reservation) || this.task || this.checkStarting) {
       if (automatic) return { started: false, reason: 'busy', deferred: true };
       throw new AppError('Wait for the current browser task to finish.', 409);
     }
-    const entries = [...this.entries.values()].filter(entry => trackedStatuses.has(entry.status) && !entry.deletedAt);
+    const entries = [...this.entries.values()].filter(entry => trackedStatuses.has(entry.status) && !entry.deletedAt && (!entryIds || entryIds.includes(entry.id)));
     if (!entries.length) return { started: false, reason: 'empty' };
     // Metrics are read-only in a separate browser context. Don't hold the
     // session's write lock while the browser loads comment threads.

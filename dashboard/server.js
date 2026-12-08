@@ -1,6 +1,7 @@
 import { Engagement } from './lib/engagement.js';
 import { Ollama } from './lib/ollama.js';
 import { FeedReplies } from './lib/feed-replies.js';
+import { FollowupReplies } from './lib/followup-replies.js';
 import { CommentHistory } from './lib/comment-history.js';
 import { OutlookAccount } from './lib/outlook.js';
 import { SocialAnalytics } from './lib/social-analytics.js';
@@ -197,10 +198,15 @@ export async function createApplication(projectRoot, {
   let internetRequests = 0;
   let releaseLock;
   let draining = false;
+  const followupModel = new Ollama();
+  followupModel.request = (...args) => assistantProvider.request(...args);
+  const followups = new FollowupReplies(commentHistory, feedReplies, followupModel,
+    { isOnline: () => !offline && !changingMode && !draining });
+  await followups.initialize();
   const backup = new ContentBackup(projectRoot, {
     isOffline: () => offline,
     isIdle: () => !changingMode && !draining && !internetRequests && !automation.busy && !outlook.working &&
-      !feedReplies.task && !feedReplies.autoTicking && !commentHistory.task && !liveAnalytics.task && !liveAnalytics.autoTicking && !assistant.busy && !assistantProvider.busy,
+      !feedReplies.task && !feedReplies.autoTicking && !followups.task && !commentHistory.task && !liveAnalytics.task && !liveAnalytics.autoTicking && !assistant.busy && !assistantProvider.busy,
     reserve: () => {
       automation.busy = { type: 'backup', startedAt: new Date().toISOString() };
       return () => { automation.busy = null; };
@@ -208,7 +214,7 @@ export async function createApplication(projectRoot, {
     existingPostIds: () => [...store.records.keys()],
     settle: () => Promise.all([store.chain, commentHistory.chain, socialAnalytics.tail,
       assistant.tail.catch(() => {}), assistantProvider.tail.catch(() => {})]),
-    onRestore: records => {
+    onRestore: async records => {
       for (const [name, value] of records) {
         if (name.startsWith('posts/') && name.endsWith('/post.json')) store.records.set(value.id, value);
         else if (name.startsWith('comment-history/entries/')) commentHistory.entries.set(value.id, value);
@@ -226,6 +232,7 @@ export async function createApplication(projectRoot, {
       if (records.has('feed-replies/last-run.json')) feedReplies.current = records.get('feed-replies/last-run.json');
       if (records.has('.assistant/brand.json')) assistant.restoreBrand(records.get('.assistant/brand.json'));
       if (records.has('.assistant/prompts.json')) assistant.restorePrompts(records.get('.assistant/prompts.json'));
+      await followups.initialize();
     },
   });
   const dto = post => ({ ...post, media: post.media.map(item => ({ ...item,
@@ -308,7 +315,7 @@ export async function createApplication(projectRoot, {
       }
       if (request.method === 'POST' && route === '/api/backup/restore') {
         const body = await readBody(request, maxBackupBytes + 1024);
-        if (feedReplies.settings.autoEnabled || liveAnalytics.auto.enabled) throw new AppError('Turn off automatic replies and analytics collection before restoring a backup.', 409);
+        if (feedReplies.settings.autoEnabled || followups.settings.enabled || liveAnalytics.auto.enabled) throw new AppError('Turn off automatic replies, follow-up replies and analytics collection before restoring a backup.', 409);
         return json(response, 200, await backup.restore(body.backup, { confirm: body.confirm }));
       }
       if (request.method === 'POST' && route === '/api/phone-code') {
@@ -330,27 +337,27 @@ export async function createApplication(projectRoot, {
         if (typeof body.offline !== 'boolean') throw new AppError('Choose offline or online mode.');
         if (changingMode) throw new AppError('Wait for the mode change to finish.', 409);
         if (body.offline === offline) return json(response, 200, { offline });
-        if (body.offline && (internetRequests || automation.busy || outlook.working || commentHistory.task || liveAnalytics.task)) {
+        if (body.offline && (internetRequests || automation.busy || outlook.working || followups.task || commentHistory.task || liveAnalytics.task)) {
           throw new AppError('Wait for the current account task to finish before switching offline.', 409);
         }
         changingMode = true;
         if (body.offline) assistantProvider.cancel('The AI request stopped because offline mode is being enabled.', 503);
         try {
-        if (body.offline) { scheduler.stop(); feedReplies.stopAuto(); liveAnalytics.stopAuto(); await feedReplies.stop(); }
+        if (body.offline) { scheduler.stop(); feedReplies.stopAuto(); followups.stopAuto(); liveAnalytics.stopAuto(); await feedReplies.stop(); }
           await writeJson(networkFile, { offline: body.offline });
           offline = body.offline;
           if (offline) outlook.cancel();
         } finally {
           changingMode = false;
-          if (!offline && schedulerEnabled && !draining) { scheduler.start(); feedReplies.startAuto(); liveAnalytics.startAuto(); }
+          if (!offline && schedulerEnabled && !draining) { scheduler.start(); followups.startAuto(); feedReplies.startAuto(); liveAnalytics.startAuto(); }
         }
         return json(response, 200, { offline });
       }
       if (request.method === 'GET' && route === '/api/state') {
         return json(response, 200, { token, timezone, offline, storageRoot: store.root,
           ...(remote && access ? { mediaAccess: access.mediaGrant(request) } : {}),
-          features: { assistant: true, backup: true, clearSession: true, importXCookies: true, terminalSocialLogin: process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY, engagement: true, feedReplies: true, commentHistory: true, locateComment: true, outlook: true, analytics: true, liveAnalytics: true, autoAnalytics: true, verifyXPublication: true, verifyFacebookPublication: true, phoneAccess: Boolean(phoneOrigin) },
-          commentHistory: commentHistory.state(),
+          features: { assistant: true, backup: true, clearSession: true, importXCookies: true, terminalSocialLogin: process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY, engagement: true, feedReplies: true, commentHistory: true, followupReplies: true, locateComment: true, outlook: true, analytics: true, liveAnalytics: true, autoAnalytics: true, verifyXPublication: true, verifyFacebookPublication: true, phoneAccess: Boolean(phoneOrigin) },
+          commentHistory: commentHistory.state(), followups: followups.state(),
           analytics: { ...socialAnalytics.state(), ...liveAnalytics.state() },
           feedReplies: feedReplies.state(),
           feedSettings: feedReplies.settings,
@@ -429,6 +436,9 @@ export async function createApplication(projectRoot, {
       if (request.method === 'POST' && route === '/api/comment-history/check') {
         const body = await readBody(request);
         return json(response, 202, await commentHistory.startCheck({ automatic: body.automatic === true }));
+      }
+      if (request.method === 'POST' && route === '/api/comment-history/followups/settings') {
+        return json(response, 200, await followups.configure(await readBody(request)));
       }
       if (request.method === 'GET' && route === '/api/comment-history/export') {
         response.setHeader('Content-Disposition', 'attachment; filename="socialboss-comment-history.json"');
@@ -555,7 +565,7 @@ export async function createApplication(projectRoot, {
     } finally { if (internetRequest) internetRequests--; }
   });
   server.requestTimeout = 60_000;
-  return { server, store, automation, scheduler, feedReplies, commentHistory, outlook, assistant, assistantProvider,
+  return { server, store, automation, scheduler, feedReplies, commentHistory, followups, outlook, assistant, assistantProvider,
     async start(port = 4310) {
       releaseLock = await acquireLock(projectRoot);
       try {
@@ -566,12 +576,13 @@ export async function createApplication(projectRoot, {
         await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
         await store.recover();
         await importWelcome(projectRoot, store);
-        if (schedulerEnabled && !offline) { scheduler.start(); feedReplies.startAuto(); liveAnalytics.startAuto(); }
+        if (schedulerEnabled && !offline) { scheduler.start(); followups.startAuto(); feedReplies.startAuto(); liveAnalytics.startAuto(); }
         return `http://127.0.0.1:${server.address().port}`;
       } catch (error) { if (server.listening) server.close(); await releaseLock(); throw error; }
     },
     async drain() {
       draining = true;
+      followups.stopAuto();
       assistantProvider.cancel('Socialboss is applying an update. Please try again shortly.', 503);
       scheduler.stop();
       feedReplies.stopAuto();
@@ -580,6 +591,7 @@ export async function createApplication(projectRoot, {
       while (automation.busy || outlook.working || changingMode || internetRequests) await new Promise(resolve => setTimeout(resolve, 250));
       await liveAnalytics.task;
       await commentHistory.task;
+      await followups.task;
       outlook.cancel();
       await store.chain;
       await commentHistory.chain;
@@ -587,6 +599,9 @@ export async function createApplication(projectRoot, {
       await assistantProvider.tail.catch(() => {});
     },
     async close() {
+      draining = true;
+      followups.stopAuto();
+      await followups.task;
       assistantProvider.cancel('Socialboss is closing.', 503);
       await assistantProvider.tail.catch(() => {});
       scheduler.stop();
