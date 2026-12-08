@@ -4,6 +4,7 @@ import { FeedReplies } from './lib/feed-replies.js';
 import { FollowupReplies } from './lib/followup-replies.js';
 import { CommentHistory } from './lib/comment-history.js';
 import { OutlookAccount } from './lib/outlook.js';
+import { XAuthorization, xCallback, xFlowCookie } from './lib/x-authorization.js';
 import { SocialAnalytics } from './lib/social-analytics.js';
 import { LiveAnalytics } from './lib/live-analytics.js';
 import { ContentBackup, maxBackupBytes } from './lib/backup.js';
@@ -34,6 +35,7 @@ const contentTypes = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; c
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 const postBodyLimit = 4 * Math.ceil(maxVideoBytes / 3) + 1024 ** 2;
 const internetActions = [
+  /^\/api\/accounts\/x\/oauth\/(?:begin|verify)$/,
   /^\/api\/accounts\/(?:linkedin|instagram|facebook|x)\/connect$/,
   /^\/api\/accounts\/outlook\/(?:connect|verify)$/,
   /^\/api\/feed-replies\/(?:start|send-preview)$/,
@@ -109,11 +111,11 @@ async function openSystemBrowser(url, browser) {
   });
 }
 
-function outlookCallback(response, ok, message, dashboardUrl = '') {
+function outlookCallback(response, ok, message, dashboardUrl = '', provider = 'Outlook') {
   const safe = String(message).replace(/[&<>"']/g, value => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[value]);
   response.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
   const returnUrl = (dashboardUrl + '/#accounts').replace(/[&<>"]/g, value => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[value]);
-  response.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Outlook · Socialboss</title><link rel="stylesheet" href="/styles.css"><body><main class="details-content"><h1>${ok ? 'Outlook connected' : 'Outlook connection needs attention'}</h1><p>${safe}</p><a class="button primary" href="${returnUrl}">Return to Socialboss Accounts</a></main></body></html>`);
+  response.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${provider} · Socialboss</title><link rel="stylesheet" href="/styles.css"><body><main class="details-content"><h1>${provider} ${ok ? 'connected' : 'connection needs attention'}</h1><p>${safe}</p><a class="button primary" href="${returnUrl}">Return to Socialboss Accounts</a></main></body></html>`);
 }
 
 async function importWelcome(projectRoot, store) {
@@ -159,6 +161,7 @@ async function acquireLock(projectRoot) {
 export async function createApplication(projectRoot, {
   automation = new Automation(projectRoot), schedulerEnabled = true, offlineByDefault = true,
   model = new Ollama(), outlook = new OutlookAccount(projectRoot), openExternal = openSystemBrowser,
+  xAuth = new XAuthorization(path.join(projectRoot, '.x-oauth')),
   access = null, webHosting = null, phoneOrigin = null, phoneAccess = null,
   assistantProviderStorage, assistantProviderFetch,
 } = {}) {
@@ -270,6 +273,7 @@ export async function createApplication(projectRoot, {
       if (draining && !['GET', 'HEAD'].includes(request.method)) throw new AppError('Socialboss is applying an update. Please try again shortly.', 503);
       const url = new URL(request.url, origin);
       const route = url.pathname;
+      const xReturn = request.method === 'GET' && route === new URL(xCallback).pathname;
       const outlookReturn = request.method === 'GET' && route === '/' &&
         ['state', 'code', 'error'].some(key => url.searchParams.has(key));
       if (request.method === 'POST' && route === '/api/unlock') {
@@ -327,7 +331,7 @@ export async function createApplication(projectRoot, {
         await phoneAccess.revokePhoneSessions();
         return json(response, 200, { revoked: true });
       }
-      if (outlookReturn || (request.method === 'POST' && internetActions.some(pattern => pattern.test(route)))) {
+      if (xReturn || outlookReturn || (request.method === 'POST' && internetActions.some(pattern => pattern.test(route)))) {
         if (offline || changingMode || draining) throw new AppError('Offline mode is on. Live account actions need internet.', 503);
         internetRequests++;
         internetRequest = true;
@@ -361,10 +365,38 @@ export async function createApplication(projectRoot, {
           analytics: { ...socialAnalytics.state(), ...liveAnalytics.state() },
           feedReplies: feedReplies.state(),
           feedSettings: feedReplies.settings,
-          accounts: [...await automation.accounts(), outlook.account()], posts: store.list().map(dto),
+          accounts: [...(await automation.accounts()).map(account => account.id === 'x' ? { ...account, oauth: xAuth.status() } : account), outlook.account()], posts: store.list().map(dto),
           worker: automation.busy?.type === 'checking' ? null : automation.busy,
           phoneUrl: phoneOrigin,
           accountResult: automation.accountResult, scheduler: !schedulerEnabled ? 'disabled' : offline ? 'paused' : 'running' });
+      }
+      if (xReturn) {
+        response.setHeader('Cache-Control', 'no-store');
+        response.setHeader('Referrer-Policy', 'no-referrer');
+        const cookie = request.headers.cookie?.split(/;\s*/).find(item => item.startsWith(xFlowCookie + '='))?.slice(xFlowCookie.length + 1);
+        try {
+          await xAuth.finish(url.searchParams, cookie);
+          response.writeHead(303, { Location: '/#accounts', 'Set-Cookie': xFlowCookie + '=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0' });
+          return response.end();
+        } catch (error) {
+          return outlookCallback(response, false, error.status ? error.message : 'Could not save the connection. Try again in Accounts.', '', 'X');
+        }
+      }
+      if (request.method === 'POST' && route === '/api/accounts/x/oauth/begin') {
+        const { credentials } = await readBody(request, 4096);
+        const flow = await xAuth.begin(credentials);
+        response.setHeader('Set-Cookie', xFlowCookie + '=' + flow.cookie + '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600');
+        return json(response, 200, { url: flow.url });
+      }
+      if (request.method === 'POST' && route === '/api/accounts/x/oauth/verify') {
+        await xAuth.verify();
+        return json(response, 200, xAuth.status());
+      }
+      if (request.method === 'POST' && route === '/api/accounts/x/oauth/disconnect') {
+        const body = await readBody(request, 512);
+        if (body.confirm !== true) throw new AppError('Confirm disconnecting X first.');
+        await xAuth.disconnect();
+        return json(response, 200, xAuth.status());
       }
       if (outlookReturn) {
         try {
@@ -572,6 +604,7 @@ export async function createApplication(projectRoot, {
         if (access) await access.initialize();
         if (phoneAccess) await phoneAccess.initialize();
         await outlook.initialize();
+        await xAuth.initialize();
         await automation.protectSavedSessions?.();
         await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
         await store.recover();
@@ -626,6 +659,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const app = await createApplication(projectRoot, {
       automation: new Automation(projectRoot, { protectedStorage }),
       outlook: new OutlookAccount(projectRoot, { protectedStorage }),
+      xAuth: new XAuthorization(path.join(privateData, 'x-oauth'), { protectedStorage }),
       webHosting: await readWebHosting(projectRoot),
       phoneOrigin,
       phoneAccess: phoneOrigin ? new DashboardAccess(storage, path.join(privateData, 'phone-access.json')) : null,

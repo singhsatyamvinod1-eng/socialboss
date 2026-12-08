@@ -351,6 +351,7 @@
         <div class="post-actions">${statusBadge(post.status)}${hasPostLink(post) || canRecoverPostLink(post) ? `<button class="button secondary small" type="button" data-details="${escape(post.id)}">Comments</button>` : ''}<button class="icon-button delete-post-button" type="button" data-delete-post="${escape(post.id)}" aria-label="Delete saved post" title="Delete saved post" ${deletable(post) ? '' : 'disabled'}>${icon('trash')}</button><button class="icon-button" type="button" data-details="${escape(post.id)}" aria-label="View post details" title="View post details">${icon('eye')}</button></div></article>`;
     }
     function accountStatus(account) {
+      if (account.id === 'x') return account.oauth?.connected ? 'Connected' : account.oauth?.username ? 'Verification needed' : 'Not connected';
       if (account.id === 'outlook') return ({ saved: 'Connected', connecting: 'Connecting…', expired: 'Reconnect needed', missing: account.configured ? 'Not connected' : 'Setup needed' })[account.session] || 'Not connected';
       if (state.worker?.type === 'login' && state.worker.platform === account.id) return 'Sign in in browser';
       return ({ saved: 'Session saved', expired: 'Sign in again', missing: 'Not connected', invalid: 'Reconnect needed', coming_soon: 'Coming next' })[account.session] || 'Not connected';
@@ -365,9 +366,16 @@
     }
     function accountCard(account) {
       if (account.id === 'x') {
-        const disabled = state.offline || (state.worker && !state.features?.terminalSocialLogin);
+        const auth = account.oauth || {};
+        const disabled = state.offline || !account.oauth;
         return `<article class="account-card" data-account="x">${badge('x')}<h2>X</h2>
-          <div class="account-actions"><button type="button" class="button primary small" data-connect-fresh="x" ${disabled ? 'disabled' : ''}>Connect account</button></div>
+          <span class="badge ${auth.connected ? 'published' : 'draft'}">${accountStatus(account)}</span>
+          <p>${auth.connected ? 'X has verified your account.' : auth.username ? 'Verify your account to renew access.' : 'Authorize @Idsspl_pvt on X to connect your account.'}</p>
+          ${auth.username ? `<small>@${escape(auth.username)} · Last verified ${escape(formatDate(auth.verifiedAt, true))}</small>` : ''}
+          <div class="account-actions">
+            <button type="button" class="button primary small" data-x-oauth="${auth.username ? 'verify' : 'begin'}" ${disabled ? 'disabled' : ''}>${auth.username ? 'Verify connection' : 'Connect account'}</button>
+            ${auth.username ? '<button type="button" class="button clear-session-button small" data-x-oauth="disconnect">Disconnect account</button>' : auth.configured ? '<button type="button" class="button secondary small" data-x-oauth="setup">App settings</button>' : ''}
+          </div>
         </article>`;
       }
       if (account.id === 'outlook') {
@@ -1822,10 +1830,27 @@
       if (event.target.closest('#cancel-reply')) {
         replyTarget = null; $('#comment-label').textContent = 'Add a comment'; $('#cancel-reply').hidden = true; return;
       }
-      if (event.target.closest('[data-copy-x-command]')) {
-        const command = $('#x-signin-command');
-        try { await navigator.clipboard.writeText(command.value); toast('Sign-in command copied. Paste it in your Ubuntu terminal.'); }
-        catch { command.focus(); command.select(); toast('Select and copy the highlighted sign-in command.'); }
+      const xButton = event.target.closest('[data-x-oauth]');
+      if (xButton) {
+        const action = xButton.dataset.xOauth;
+        if (action !== 'disconnect' && location.origin !== 'https://socialbox.idsspl.com') {
+          toast('Open socialbox.idsspl.com in Edge to authorize your live account.');
+          return;
+        }
+        const account = state.accounts.find(item => item.id === 'x');
+        if (action === 'setup' || (action === 'begin' && !account?.oauth?.configured)) {
+          $('#x-app-error').textContent = '';
+          openDialog($('#x-signin-dialog'));
+          return;
+        }
+        if (action === 'disconnect' && !window.confirm('Remove the X authorization saved in Socialboss?')) return;
+        xButton.disabled = true;
+        try {
+          const result = await api('/api/accounts/x/oauth/' + action, 'POST', action === 'disconnect' ? { confirm: true } : {});
+          if (action === 'begin') location.assign(result.url);
+          else { await refresh(); toast(action === 'verify' ? 'Verified @Idsspl_pvt on X.' : 'X disconnected.'); }
+        } catch (error) { await refresh(); toast(error.message, true); }
+        finally { if (xButton.isConnected) xButton.disabled = false; }
         return;
       }
       const refreshX = event.target.closest('[data-refresh-x]');
@@ -1862,10 +1887,6 @@
       }
       const switchAccount = event.target.closest('[data-connect-fresh]');
       if (switchAccount && !switchAccount.disabled) {
-        if (switchAccount.dataset.connectFresh === 'x' && state.features?.terminalSocialLogin === true) {
-          openDialog($('#x-signin-dialog'));
-          return;
-        }
         switchAccount.disabled = true;
         try {
           const platform = switchAccount.dataset.connectFresh;
@@ -1928,6 +1949,19 @@
       }
     });
     $('#close-x-signin').addEventListener('click', () => closeDialog($('#x-signin-dialog')));
+    $('#x-signin-dialog').addEventListener('close', () => $('#x-app-setup').reset());
+    $('#x-app-setup').addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = event.submitter;
+      button.disabled = true;
+      try {
+        const credentials = { clientId: $('#x-client-id').value.trim(), clientSecret: $('#x-client-secret').value.trim() };
+        const result = await api('/api/accounts/x/oauth/begin', 'POST', { credentials });
+        $('#x-app-setup').reset();
+        location.assign(result.url);
+      } catch (error) { $('#x-app-error').textContent = error.message; }
+      finally { button.disabled = false; }
+    });
     let importingCookies = false;
     let savingOutlookClient = false;
     $('#outlook-setup-form').addEventListener('submit', async event => {

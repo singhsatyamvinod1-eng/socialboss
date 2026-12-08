@@ -1,4 +1,4 @@
-"""The X card starts blank even if the server reports a saved account."""
+"""Only a verified OAuth identity can mark the live X card connected."""
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
@@ -8,18 +8,19 @@ busy = False
 terminal = True
 state_reads = 0
 mutations = []
+oauth = dict(configured=False, connected=False)
 
 
 def route_request(route):
     global state_reads
-    path = route.request.url.split('socialboss.test', 1)[1].split('?', 1)[0]
+    path = route.request.url.split('socialbox.idsspl.com', 1)[1].split('?', 1)[0]
     if route.request.method != 'GET':
         mutations.append(path)
     if path == '/api/state':
         state_reads += 1
         return route.fulfill(json=dict(token='fixture', posts=[], accounts=[dict(
             id='x', name='X', login=True, publishing=True, session='saved' if saved else 'missing',
-            hasSavedSession=saved, targetPage=dict(name='@Idsspl_pvt', url='https://x.com/Idsspl_pvt'))],
+            hasSavedSession=saved, oauth=oauth, targetPage=dict(name='@Idsspl_pvt', url='https://x.com/Idsspl_pvt'))],
             worker=dict(type='feed-replies', platform='instagram') if busy else None,
             features=dict(terminalSocialLogin=terminal, clearSession=True, importXCookies=True),
             storageRoot='fixture', scheduler='disabled'))
@@ -35,25 +36,28 @@ with sync_playwright() as playwright:
     page = browser.new_page(viewport=dict(width=1440, height=1000))
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.route('https://socialboss.test/**', route_request)
-    page.goto('https://socialboss.test/#accounts')
+    page.route('https://socialbox.idsspl.com/**', route_request)
+    page.goto('https://socialbox.idsspl.com/#accounts')
     for saved, busy, terminal in [(False, False, True), (True, True, True), (True, False, False)]:
         page.reload()
         expect(page.locator('#accounts-grid [data-account="instagram"]')).to_be_visible()
         card = page.locator('#accounts-grid [data-account="x"]')
         expect(card.get_by_role('heading', name='X', exact=True)).to_be_visible()
-        expect(card).to_have_text('X Connect account', use_inner_text=True)
+        expect(card.get_by_text('Not connected', exact=True)).to_be_visible()
         expect(card.locator('a, input, textarea')).to_have_count(0)
         button = card.get_by_role('button', name='Connect account', exact=True)
         expect(button).to_be_enabled()
         button.click()
-        if terminal:
-            dialog = page.get_by_role('dialog', name='Connect X account')
-            expect(dialog.get_by_text('@Idsspl_pvt', exact=True)).to_be_visible()
-            expect(dialog.locator('textarea')).to_have_value('cd ~/socialboss && sh scripts/connect-account.sh x --fresh')
-            dialog.get_by_role('button', name='Close').click()
-            expect(dialog).to_be_hidden()
-    assert mutations == ['/api/accounts/x/connect-fresh']
+        dialog = page.get_by_role('dialog', name='Connect X account')
+        expect(dialog.get_by_label('Callback URL')).to_have_value('https://socialbox.idsspl.com/oauth/x/callback')
+        expect(dialog.get_by_label('Client Secret')).to_have_attribute('type', 'password')
+        dialog.get_by_role('button', name='Close').click()
+        expect(dialog).to_be_hidden()
+    oauth.update(configured=True, connected=True, username='Idsspl_pvt', verifiedAt='2026-12-08T10:00:00Z')
+    page.reload()
+    expect(card.get_by_text('Connected', exact=True)).to_be_visible()
+    expect(card.get_by_role('button', name='Verify connection')).to_be_visible()
+    assert mutations == []
     assert not errors, errors
     browser.close()
-print('PASS: Clean X card, manual server sign-in and fresh desktop login.')
+print('PASS: X authorization card, setup and verified identity status.')

@@ -207,13 +207,17 @@
         └── media/</pre><p class="field-hint">Your posts folder</p><code class="storage-root" id="storage-root"></code><p class="field-hint">Changing a post’s scheduled date moves its folder to the new date. Session cookies are stored separately.</p></div></dialog>
   <dialog id="x-signin-dialog" class="details-dialog" aria-labelledby="x-signin-title">
     <div class="dialog-heading"><h2 id="x-signin-title">Connect X account</h2></div>
-    <div class="details-content">
-      <p>In MobaXterm, run this command in your Ubuntu SSH session with X11 forwarding. Sign in as <strong>@Idsspl_pvt</strong> in the browser that opens.</p>
-      <label for="x-signin-command">Ubuntu sign-in command</label>
-      <textarea id="x-signin-command" class="account-signin-command" rows="2" readonly spellcheck="false">cd ~/socialboss &amp;&amp; sh scripts/connect-account.sh x --fresh</textarea>
-      <p>Keep the session open until the terminal confirms the login was saved.</p>
-    </div>
-    <div class="dialog-footer"><div><button type="button" class="button secondary" id="close-x-signin">Close</button><button type="button" class="button primary" data-copy-x-command>Copy sign-in command</button></div></div>
+    <form id="x-app-setup">
+      <div class="details-content">
+        <p>In the <a href="https://console.x.com/" target="_blank" rel="noopener noreferrer">X Developer Console ↗</a>, create a Web App for Socialboss and enable OAuth 2.0 with read access.</p>
+        <label for="x-callback">Callback URL</label>
+        <input id="x-callback" readonly value="https://socialbox.idsspl.com/oauth/x/callback">
+        <label for="x-client-id">OAuth 2.0 Client ID</label><input id="x-client-id" required autocomplete="off" spellcheck="false">
+        <label for="x-client-secret">Client Secret</label><input id="x-client-secret" type="password" required autocomplete="off">
+        <p id="x-app-error" role="alert"></p>
+      </div>
+      <div class="dialog-footer"><div><button type="button" class="button secondary" id="close-x-signin">Close</button><button type="submit" class="button primary">Continue to X</button></div></div>
+    </form>
   </dialog>
   <dialog id="import-x-dialog" class="details-dialog" aria-labelledby="import-x-title">
     <form id="import-x-form">

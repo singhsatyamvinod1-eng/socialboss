@@ -14,6 +14,7 @@ dashboard/*.log
 .env
 .gmail/
 .outlook/
+.x-oauth/
 analytics/
 comment-history/
 feed-replies/
