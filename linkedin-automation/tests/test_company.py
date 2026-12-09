@@ -12,6 +12,26 @@ TARGET = "https://www.linkedin.com/company/idsspl-technology-pvt-ltd/"
 ADMIN = "https://www.linkedin.com/company/112565186/admin/dashboard/"
 
 
+def test_company_alternate_admin_controls(page, tmp_path):
+    html = admin_html("IDSSPL Technologies Pvt. Ltd.").replace(
+        '<a href="#" onclick="showPost()">Create</a>', '<button onclick="showPost()">Create</button>'
+    ).replace(">Page posts<", ">Posts<")
+    page.route(ADMIN, lambda route: route.fulfill(body=html, content_type="text/html"))
+    page.goto(ADMIN)
+    company = CompanyPage(page, Settings(tmp_path, headless=True, navigation_timeout_ms=1500))
+    assert company.open_post_composer().editor.is_visible()
+
+
+@pytest.mark.parametrize("html", [
+    "<h1>Other Company</h1>", "<h1>IDSSPL Technologies Pvt. Ltd.</h1><button>Create</button>",
+])
+def test_unverified_admin_controls_fail_closed(page, tmp_path, html):
+    page.route(ADMIN, lambda route: route.fulfill(body=html, content_type="text/html"))
+    page.goto(ADMIN)
+    with pytest.raises(WorkflowError, match="could not verify its publishing controls"):
+        CompanyPage(page, Settings(tmp_path, headless=True, navigation_timeout_ms=300)).wait_until_ready()
+
+
 def admin_html(company="IDSSPL Technologies Pvt. Ltd"):
     return f"""<h1>{company}</h1><a href="#" onclick="showPost()">Create</a>
     <a href="/company/112565186/admin/page-posts/published">Page posts</a>

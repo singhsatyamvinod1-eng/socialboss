@@ -15,6 +15,7 @@ COMPANY_ID = "112565186"
 COMPANY_NAME = "IDSSPL Technologies Pvt. Ltd"
 COMPANY_SLUG = "idsspl-technology-pvt-ltd"
 ADMIN_URL = f"https://www.linkedin.com/company/{COMPANY_ID}/admin/dashboard/"
+COMPANY_HEADING = re.compile(r"^IDSSPL Technologies Pvt\. Ltd\.?$", re.I)
 
 
 class CompanyPage:
@@ -34,6 +35,11 @@ class CompanyPage:
         destination = ("https://www.linkedin.com/login/?session_redirect="
                        + quote(ADMIN_URL, safe="")) if self.settings.fresh_login else ADMIN_URL
         self.page.goto(destination, wait_until="domcontentloaded")
+
+    def _create_control(self):
+        return (self.page.get_by_role("link", name="Create", exact=True)
+                .or_(self.page.get_by_role("button", name="Create", exact=True))
+                .filter(visible=True))
 
     def wait_until_ready(self) -> None:
         timeout_ms = (self.settings.navigation_timeout_ms if self.settings.headless
@@ -63,9 +69,11 @@ class CompanyPage:
                 )
             if (url.scheme == "https" and url.hostname == "www.linkedin.com"
                     and re.fullmatch(rf"/company/{COMPANY_ID}/admin(?:/.*)?", url.path)
-                    and self.page.get_by_role("heading", name=COMPANY_NAME, exact=True).filter(visible=True).count()
-                    and self.page.get_by_role("link", name="Page posts", exact=True).filter(visible=True).count()
-                    and self.page.get_by_role("link", name="Create", exact=True).filter(visible=True).count()):
+                    and self.page.get_by_role("heading", name=COMPANY_HEADING).filter(visible=True).count()
+                    and (self.page.get_by_role("link", name="Page posts", exact=True)
+                         .or_(self.page.locator(f'a[href^="/company/{COMPANY_ID}/admin/page-posts/"]'))
+                         .filter(visible=True).count())
+                    and self._create_control().count() == 1):
                 return
             try:
                 self.page.wait_for_timeout(500)
@@ -76,6 +84,13 @@ class CompanyPage:
                         "Choose Connect account and finish sign-in in the separate Chrome window."
                     ) from None
                 raise
+        current = urlparse(self.page.url)
+        if (current.hostname == "www.linkedin.com"
+                and re.fullmatch(rf"/company/{COMPANY_ID}/admin(?:/.*)?", current.path)):
+            raise WorkflowError(
+                "LinkedIn opened the IDSSPL admin page but Socialboss could not verify its "
+                "publishing controls. Check the Page posts and Create controls. No LinkedIn post was submitted."
+            )
         raise WorkflowError(
             "The saved LinkedIn login cannot manage the IDSSPL Company Page. "
             "In Socialboss Accounts, reconnect LinkedIn and sign in with a Page admin account "
@@ -84,7 +99,7 @@ class CompanyPage:
 
     def open_post_composer(self) -> PostComposer:
         self.wait_until_ready()
-        self.page.get_by_role("link", name="Create", exact=True).click(
+        self._create_control().click(
             timeout=self.settings.action_timeout_ms
         )
         current_post_action = self.page.get_by_role("dialog", name="Create").get_by_role(

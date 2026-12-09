@@ -92,7 +92,17 @@ class FacebookComposer:
         # Count previews, including the extra-photo tile in a multi-photo grid, not avatars.
         return self.dialog.evaluate('''(root, names) => {
           const visible = node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden';
-          const images = [...root.querySelectorAll('img,[role="img"]')].filter(visible);
+          const images = [...root.querySelectorAll('img,[role="img"]')].filter(visible).filter(image => {
+            const label = image.getAttribute('alt') || image.getAttribute('aria-label') || '';
+            const rect = image.getBoundingClientRect();
+            // The author avatar and toolbar icons can themselves be inline data images.
+            if (rect.width <= 64 && rect.height <= 64 &&
+                /^(?:your )?profile (?:picture|photo)$/i.test(label)) return false;
+            const control = image.closest('button,[role="button"]');
+            return !(control && rect.width <= 48 && rect.height <= 48 &&
+              /^(?:Photo\\/video|Feeling\\/activity|Tag people|Check in|Emoji|GIF|More|Background options)$/i
+                .test(control.getAttribute('aria-label') || control.innerText.trim()));
+          });
           const named = images.filter(image => names.includes(image.getAttribute('alt') || image.getAttribute('aria-label'))).length;
           const local = images.filter(image => {
             const source = image.currentSrc || image.getAttribute('src') || getComputedStyle(image).backgroundImage;
@@ -145,6 +155,16 @@ class FacebookComposer:
             self.page.wait_for_timeout(250)
         raise WorkflowError('Facebook did not show all attached photos. No post was submitted.')
 
+    def open_empty_editor(self) -> None:
+        self.page.get_by_role("button", name=re.compile("What's on your mind|Share a thought", re.I)).first.click()
+        self.wait_for_composer()
+        if self.editor.inner_text().strip() or self.editor.locator("img, [data-lexical-decorator]").count():
+            raise WorkflowError("An existing Facebook draft contains text or inline content. "
+                                "Review it on Facebook first. No post was submitted.")
+        if self.attachment_count([]) or self.dialog.locator("video").filter(visible=True).count():
+            raise WorkflowError("Facebook showed possible media in the editor before upload. "
+                                "Review the Page draft first. No post was submitted.")
+
     def prepare(self, post: ImagePost) -> None:
         self.validate(post)
         self.caption = post.caption
@@ -152,11 +172,7 @@ class FacebookComposer:
         self.profile_url = self.target_page_url or own_profile_url(self.page)
         if self.profile_url:
             self.previous_links = self.matching_profile_links()
-        self.page.get_by_role("button", name=re.compile("What's on your mind", re.I)).first.click()
-        self.wait_for_composer()
-        if (self.editor.inner_text().strip() or self.attachment_count([])
-                or self.dialog.locator("video").filter(visible=True).count()):
-            raise WorkflowError("An existing Facebook draft is open. Save or discard it first.")
+        self.open_empty_editor()
         self.editor.fill(post.caption)
         expect(self.editor).to_have_text(post.caption, use_inner_text=True)
         if post.attachments:

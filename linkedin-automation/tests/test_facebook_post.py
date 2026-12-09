@@ -11,6 +11,30 @@ from linkedin_automation.pages.facebook_publication import matching_profile_post
 from linkedin_automation.post import ImagePost, PublicationRecord
 
 
+def test_inline_facebook_toolbar_images_are_not_uploads(page):
+    page.set_content("""<div role="dialog"><div role="textbox" contenteditable="true"></div>
+      <button aria-label="Photo/video"><img width="24" height="24"
+        src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>"></button>
+      <img alt="Profile picture" width="40" height="40"
+        src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>"></div>""")
+    composer = FacebookComposer(page, 1000)
+    assert composer.attachment_count([]) == 0
+    assert composer.attachment_count(["missing.jpg"]) == 0
+
+
+@pytest.mark.parametrize("text,media", [
+    ("saved draft", ""), ('<img alt="emoji">', ""), ("", '<button>Remove photo</button>'),
+    ("", "<video></video>"), ("", '<img width="120" height="120" alt="Profile picture" '
+     'src="data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\'/>">'),
+])
+def test_facebook_preserves_existing_draft(page, text, media):
+    page.set_content(f"""<button>What's on your mind?</button><div role="dialog">
+      <div role="textbox" contenteditable="true">{text}</div>{media}<button>Post</button></div>""")
+    with pytest.raises(WorkflowError, match="No post was submitted"):
+        FacebookComposer(page, 1000).prepare(ImagePost(None, "New caption"))
+    assert page.get_by_role("textbox").inner_html() == text
+
+
 @pytest.mark.parametrize("confirmed", [True, False])
 def test_facebook_single_submission_and_permalink(page, confirmed):
     html = """<button onclick="document.querySelector('[role=dialog]').hidden=false">
