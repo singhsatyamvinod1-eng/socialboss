@@ -11,6 +11,29 @@ from linkedin_automation.pages.facebook_publication import matching_profile_post
 from linkedin_automation.post import ImagePost, PublicationRecord
 
 
+@pytest.mark.parametrize("inactive", ["disabled", 'style="pointer-events:none"'])
+def test_facebook_opens_only_actionable_prompt_once(page, inactive):
+    page.set_content(f"""<button {inactive} onclick="window.bad=true">What's on your mind?</button>
+      <button onclick="window.opens++;document.querySelector('[role=dialog]').hidden=false">
+        What’s on your mind, IDSSPL?</button>
+      <div role="dialog" hidden>
+        <div role="textbox" contenteditable="true" hidden></div>
+        <div role="textbox" contenteditable="true"></div><button onclick="window.bad=true">Post</button>
+      </div><script>window.opens=0;window.bad=false</script>""")
+    FacebookComposer(page, 4000).open_empty_editor()
+    assert page.evaluate("[window.opens,window.bad]") == [1, False]
+    assert page.get_by_role("textbox").inner_text() == ""
+
+
+def test_blocked_facebook_prompt_never_bypasses_overlay(page):
+    page.set_content("""<button onclick="window.bad=true">Share a thought</button>
+        <div style="position:fixed;inset:0" role="dialog">Review your Page</div>
+        <script>window.bad=false</script>""")
+    with pytest.raises(WorkflowError, match="post button was blocked"):
+        FacebookComposer(page, 600).open_empty_editor()
+    assert not page.evaluate("window.bad")
+
+
 def test_inline_facebook_toolbar_images_are_not_uploads(page):
     page.set_content("""<div role="dialog"><div role="textbox" contenteditable="true"></div>
       <button aria-label="Photo/video"><img width="24" height="24"

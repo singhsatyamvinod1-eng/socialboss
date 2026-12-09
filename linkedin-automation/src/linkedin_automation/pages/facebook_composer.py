@@ -8,6 +8,7 @@ from playwright.sync_api import Page, expect
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from linkedin_automation.errors import WorkflowError
+from linkedin_automation.pages.facebook import COMPOSER_PROMPT
 from linkedin_automation.pages.facebook_publication import (
     facebook_post_url,
     matching_profile_posts,
@@ -33,7 +34,7 @@ class FacebookComposer:
             .filter(visible=True)
             .last
         )
-        self.editor = self.dialog.locator('[contenteditable="true"][role="textbox"]').first
+        self.editor = self.dialog.locator('[contenteditable="true"][role="textbox"]').filter(visible=True).first
         self.submit_button = page.get_by_role("button", name="Post", exact=True).filter(visible=True).last
 
     @staticmethod
@@ -155,9 +156,40 @@ class FacebookComposer:
             self.page.wait_for_timeout(250)
         raise WorkflowError('Facebook did not show all attached photos. No post was submitted.')
 
+    def _open_prompt(self) -> None:
+        # Facebook can keep an inactive copy of the prompt during Page switches.
+        # Test actionability without clicking. Only one real click is allowed.
+        prompts = self.page.get_by_role("button", name=COMPOSER_PROMPT).filter(visible=True)
+        deadline = time.monotonic() + min(self.timeout, 30000) / 1000
+        while time.monotonic() < deadline:
+            for prompt in prompts.all():
+                remaining = int((deadline - time.monotonic()) * 1000)
+                if remaining <= 0:
+                    break
+                try:
+                    if not prompt.is_enabled(timeout=min(remaining, 1000)):
+                        continue
+                    prompt.click(trial=True, timeout=min(remaining, 1200))
+                except PlaywrightTimeoutError:
+                    continue
+                prompt.click(timeout=min(self.timeout, 10000))
+                return
+            self.page.wait_for_timeout(150)
+        raise WorkflowError("The Facebook post button was blocked "
+                            "or unavailable. No post was submitted.")
+
     def open_empty_editor(self) -> None:
-        self.page.get_by_role("button", name=re.compile("What's on your mind|Share a thought", re.I)).first.click()
-        self.wait_for_composer()
+        step = "opening the post button"
+        try:
+            self._open_prompt()
+            step = "loading the post editor"
+            self.wait_for_composer()
+            step = "checking the editor for existing drafts"
+            self._check_draft()
+        except PlaywrightTimeoutError as error:
+            raise WorkflowError(f"Facebook timed out while {step}. No post was submitted.") from error
+
+    def _check_draft(self) -> None:
         if self.editor.inner_text().strip() or self.editor.locator("img, [data-lexical-decorator]").count():
             raise WorkflowError("An existing Facebook draft contains text or inline content. "
                                 "Review it on Facebook first. No post was submitted.")

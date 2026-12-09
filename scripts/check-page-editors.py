@@ -1,5 +1,6 @@
 """Check the two configured IDSSPL editors without saving sessions or composing posts."""
 
+import argparse
 import os
 from pathlib import Path
 
@@ -34,8 +35,11 @@ def check(platform):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--platform", choices=("linkedin", "facebook"))
+    selected = parser.parse_args().platform
     failed = False
-    for platform in ("linkedin", "facebook"):
+    for platform in ([selected] if selected else ["linkedin", "facebook"]):
         try:
             check(platform)
         except WorkflowError as error:

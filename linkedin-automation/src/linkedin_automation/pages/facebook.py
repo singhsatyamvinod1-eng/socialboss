@@ -11,6 +11,7 @@ from linkedin_automation.config import Settings
 from linkedin_automation.errors import WorkflowError
 
 FACEBOOK_URL = "https://www.facebook.com/"
+COMPOSER_PROMPT = re.compile(r"^(?:What['’]s on your mind|Share a thought)\b", re.I)
 logger = logging.getLogger(__name__)
 
 
@@ -79,7 +80,7 @@ class FacebookLoginPage:
             if (current.hostname == url.hostname and current.path.rstrip("/") == url.path.rstrip("/")
                     and self.page.get_by_text("Manage Page", exact=True).filter(visible=True).count()
                     and self.page.get_by_role("link", name="Edit profile").filter(visible=True).count()
-                    and self.page.get_by_role("button", name=re.compile(r"What's on your mind|Share a thought", re.I)).filter(visible=True).count()):
+                    and self.page.get_by_role("button", name=COMPOSER_PROMPT).filter(visible=True).count()):
                 logger.info("Verified management and composer access to the configured Facebook Page.")
                 return
             if not switched and current.hostname == url.hostname and current.path.rstrip("/") == url.path.rstrip("/"):
