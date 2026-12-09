@@ -24,45 +24,57 @@ class FacebookLoginPage:
         self.page.goto(FACEBOOK_URL, wait_until="domcontentloaded")
 
     def authenticated(self) -> bool:
+        return self._login_issue() is None
+
+    def _login_issue(self) -> str | None:
         url = urlparse(self.page.url)
         if url.scheme != "https" or url.hostname not in {"facebook.com", "www.facebook.com"}:
-            return False
+            return "The Facebook site did not open. Check the server connection."
         if any(part in url.path for part in (
-            "/login", "/checkpoint", "/recover", "/two_step_verification",
+            "/checkpoint", "/recover", "/two_step_verification",
             "/confirmemail", "/disabled", "/authentication", "/consent",
         )):
-            return False
-        if self.page.locator('input[type="password"]').filter(visible=True).count():
-            return False
+            return "Facebook requires an account check. Complete it in the sign-in window."
+        if "/login" in url.path or self.page.locator('input[type="password"]').filter(visible=True).count():
+            return "Facebook is asking you to sign in again on the server."
         cookies = self.page.context.cookies(FACEBOOK_URL)
         valid_names = {
             cookie["name"] for cookie in cookies
             if cookie["value"]
             and (cookie["expires"] == -1 or cookie["expires"] > time.time())
         }
+        if not {"c_user", "xs"}.issubset(valid_names):
+            return "The Facebook session is missing or expired. Reconnect on the server."
         account_control = self.page.locator(
+            '[role="banner"] [aria-label="Account, your profile"], '
             '[role="banner"] [aria-label="Your profile"], '
             '[role="banner"] [aria-label="Account"], '
             '[role="banner"] [aria-label="Your account"]'
         ).filter(visible=True)
-        return bool({"c_user", "xs"}.issubset(valid_names) and account_control.count())
+        if not account_control.count():
+            return "Facebook's account menu did not load. Check the connection and try again."
+        return None
 
     def wait_until_ready(self) -> None:
         timeout = (
-            self.settings.action_timeout_ms
+            self.settings.navigation_timeout_ms
             if self.settings.headless
             else self.settings.login_timeout_ms
         )
         deadline = time.monotonic() + timeout / 1000
         logger.info("Sign in to Facebook in the browser and complete any verification.")
-        while time.monotonic() < deadline:
+        while True:
             if self.page.is_closed():
                 raise WorkflowError("The Facebook login window was closed before verification.")
-            if self.authenticated():
+            issue = self._login_issue()
+            if issue is None:
                 return
-            self.page.wait_for_timeout(500)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            self.page.wait_for_timeout(min(500, remaining * 1000))
         raise WorkflowError(
-            "Facebook login was not verified. Reconnect and complete sign-in in the browser. "
+            f"Facebook login was not verified. {issue} "
             "No new Facebook session was saved."
         )
 
