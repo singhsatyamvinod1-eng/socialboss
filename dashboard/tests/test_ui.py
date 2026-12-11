@@ -80,7 +80,7 @@ try:
         page.screenshot(path=str(artifacts / "overview-desktop.png"), full_page=True)
         page.get_by_role("link", name="Accounts", exact=True).click()
         expect(page.locator(".account-card")).to_have_count(5)
-        expect(page.locator('.account-card:has([data-connect="x"])').get_by_role("button", name="Connect account")).to_be_enabled()
+        expect(page.locator('.account-card[data-account="x"] button[data-x-oauth="begin"]')).to_be_enabled()
         linkedin_card = page.locator('.account-card[data-account="linkedin"]')
         instagram_card = page.locator('.account-card[data-account="instagram"]')
         expect(instagram_card.get_by_role('link', name='@idsspl_official')).to_have_attribute(
