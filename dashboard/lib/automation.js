@@ -8,6 +8,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { platforms, AppError } from './platforms.js';
 
 const FACEBOOK_PAGE_URL = 'https://www.facebook.com/IDSSPLTechnology/';
+const INSTAGRAM_PROFILE_URL = 'https://www.instagram.com/idsspl_official/';
 const LINKEDIN_COMPANY_URL = 'https://www.linkedin.com/company/112565186/admin/dashboard/';
 const X_PROFILE_URL = 'https://x.com/Idsspl_pvt';
 const X_PROFILE_HANDLE = 'Idsspl_pvt';
@@ -35,6 +36,7 @@ export class Automation {
         maxCaptionLength: platform.maxCaptionLength || 3000, minImages: platform.minImages || 0,
         publishFormats: platform.publishFormats || ['png', 'jpg', 'jpeg', 'webp'],
         session: platform.login ? 'missing' : 'coming_soon', lastSaved: null, hasSavedSession: false,
+        ...(platform.id === 'instagram' ? { targetPage: { name: '@idsspl_official', url: INSTAGRAM_PROFILE_URL } } : {}),
         ...(platform.id === 'facebook' ? { targetPage: { name: 'Idsspl Technologies Pvt. Ltd.', url: FACEBOOK_PAGE_URL } } : {}),
         ...(platform.id === 'linkedin' ? { targetPage: { name: 'IDSSPL Technologies Pvt. Ltd.', url: LINKEDIN_COMPANY_URL } } : {}),
         ...(platform.id === 'x' ? { targetPage: { name: '@Idsspl_pvt', url: X_PROFILE_URL } } : {}) };

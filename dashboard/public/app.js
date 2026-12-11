@@ -422,7 +422,7 @@
         ${badge(account.id)}<h2>${escape(account.name)}</h2>
         <span class="badge ${account.session === 'saved' ? 'published' : 'draft'}">${escape(accountStatus(account))}</span>
         <p>${escape(description)}</p>
-        ${account.targetPage ? `<small>${account.id === 'x' ? 'Official profile' : 'Configured page'}: <a href="${escape(account.targetPage.url)}" target="_blank" rel="noopener noreferrer">${escape(account.targetPage.name)}</a></small>` : ''}
+        ${account.targetPage ? `<small>${account.id === 'x' || account.id === 'instagram' ? 'Official profile' : 'Configured page'}: <a href="${escape(account.targetPage.url)}" target="_blank" rel="noopener noreferrer">${escape(account.targetPage.name)}</a></small>` : ''}
         <small>${escape(savedInfo)}</small>
         ${terminalLogin ? `<details class="server-signin"><summary>${hasSession ? 'How to verify or reconnect' : 'How to sign in'}</summary><p>In an SSH session with X11 forwarding, run this command, finish signing in, then refresh Accounts.</p><code>cd ~/socialboss &amp;&amp; ./scripts/connect-account.sh ${escape(account.id)}</code></details>` : ''}
         ${linkedinLoginHint}

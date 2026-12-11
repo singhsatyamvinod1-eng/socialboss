@@ -83,6 +83,10 @@ try:
         expect(page.locator('.account-card:has([data-connect="x"])').get_by_role("button", name="Connect account")).to_be_enabled()
         linkedin_card = page.locator('.account-card[data-account="linkedin"]')
         instagram_card = page.locator('.account-card[data-account="instagram"]')
+        expect(instagram_card.get_by_role('link', name='@idsspl_official')).to_have_attribute(
+            'href', 'https://www.instagram.com/idsspl_official/'
+        )
+        expect(instagram_card.get_by_text('Official profile:', exact=False)).to_be_visible()
         expect(instagram_card.get_by_role('button', name='Verify / reconnect')).to_be_enabled()
         instagram_card.get_by_role('button', name='Clear saved session', exact=True).click()
         expect(page.get_by_role('dialog', name='Clear Instagram session?')).to_be_visible()
